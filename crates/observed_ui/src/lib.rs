@@ -296,8 +296,15 @@ pub struct FrontendWidgetsPlugin;
 
 impl Plugin for FrontendWidgetsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(UiWidgetsPlugins)
-            .init_resource::<InputFocus>()
+        // Bevy 0.19's `DefaultPlugins` includes `UiWidgetsPlugins`; 0.18's did not.
+        // Adding it unconditionally panics with "plugin was already added" in any
+        // windowed app, so add it only for the headless callers (MinimalPlugins)
+        // that still need it. `SliderPlugin` stands in for the group, which is a
+        // `PluginGroup` and so has no `is_plugin_added` of its own.
+        if !app.is_plugin_added::<bevy::ui_widgets::SliderPlugin>() {
+            app.add_plugins(UiWidgetsPlugins);
+        }
+        app.init_resource::<InputFocus>()
             .insert_resource(InputFocusVisible(true))
             .init_resource::<FocusMemory>()
             .init_resource::<focus::GamepadNavigationLatch>()
