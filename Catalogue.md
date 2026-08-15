@@ -83,7 +83,7 @@ The following duplication patterns have been identified in the codebase. These s
 
 ## Feasibility Labs (`labs/`)
 
-The 52 prototype labs in `labs/` are independent Bevy applications designed to isolate and test specific technical questions. They follow a strict sandbox model, allowing full reset (`R` key) without restarting. They are grouped here by testing domain:
+The 53 prototype labs in `labs/` are independent Bevy applications designed to isolate and test specific technical questions. They follow a strict sandbox model, allowing full reset (`R` key) without restarting. They are grouped here by testing domain:
 
 ### Foundation & Controls
 - `menu_lab` & `control_lab`: Boot states, pause systems, rebind overlays, intent playback, controller assignment.
@@ -109,6 +109,7 @@ The 52 prototype labs in `labs/` are independent Bevy applications designed to i
 
 ### Presentation & Asset Integration
 - `oga_25d_lab`: Proof surface for the 2.5D OpenGameArt intake metadata pipeline, showcasing directional actors, gameplay objects, animated decorations, and LAB texture samples with a debug metadata overlay and billboard vs directional toggle.
+- `lighting_lab`: Nine independently switchable, freestanding liminal dioramas proving directional shadows, overlit registers, monumental fog, rhythmic practicals, repetition/decay, the gameplay signal kit, a volumetrics × bloom matrix, leak-free rebuilds, automated frame-time sweeps, and a promotable percentile-luminance corridor.
 
 ---
 
