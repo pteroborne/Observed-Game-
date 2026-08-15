@@ -4416,3 +4416,641 @@ fn test_directional_actors_sheets_and_fallbacks() {
     let _ = assets.guardian_actor_layout;
     let _ = assets.guardian_actor_meta;
 }
+
+/// Arc J Phase 75 — the **corpus parity gate** (Cluster D deliverable). This is the
+/// falsifiable evidence that closes Phase 75: the reset/exit half of the "reset/exit
+/// leaves no Rapier bodies or colliders behind" invariant, driven through the real Match
+/// lifecycle. The unit-level corpus proofs (render↔Rapier agreement, both-way
+/// crossability, sealed/locked uncrossable, reroute solvability, and scene independence)
+/// live in the `corpus_parity` submodule below; this one needs a live Bevy `App`, so it
+/// sits at file scope where `test_app`/`go`/`finish_match` are in scope.
+///
+/// The Match owns its Rapier collision world inside the `TeleportState` resource
+/// (`tp.rapier: RapierTraversalScene`). A live match must hold a scene with colliders;
+/// exiting the Match must remove the resource, so no Rapier bodies or colliders survive
+/// into the next screen. (`every_match_resource_is_removed_when_the_match_ends` proves the
+/// generic teardown; this one names the Rapier scene specifically and checks it is alive
+/// mid-match first, so a no-op teardown could not pass vacuously.)
+#[test]
+fn corpus_match_reset_leaves_no_rapier_scene_or_colliders_behind() {
+    let mut app = test_app();
+    go(&mut app, GameState::Match);
+    app.update();
+
+    {
+        let tp = app.world().resource::<crate::sim::state::TeleportState>();
+        assert!(
+            tp.rapier.collider_count() > 0,
+            "a live match owns a Rapier scene with structural colliders"
+        );
+    }
+
+    finish_match(&mut app);
+    assert!(
+        !app.world()
+            .contains_resource::<crate::sim::state::TeleportState>(),
+        "exiting the Match removes the Rapier-scene-owning TeleportState — no colliders left behind"
+    );
+}
+
+/// Arc J Phase 75 — corpus parity gate (unit-level proofs). Across every room role +
+/// seeded footprint and every corridor flavour (Chicane / Colonnade / Maze DFS+WFC /
+/// Gantry / Wellshaft) at every supported elevation and entrance, this module proves the
+/// five parity invariants that make it impossible for a rendered aperture, a physical
+/// aperture, and a graph connection to disagree:
+///
+/// 1. rendered structural segments and Rapier structural segments agree;
+/// 2. every active aperture is crossable in both directions;
+/// 3. sealed / locked sockets are never crossable;
+/// 4. reroutes keep the generated graph solvable;
+/// 5. per-place Rapier scenes are self-contained and leak no colliders.
+///
+/// It builds only on the public teleport surface (`place_structural_primitives`,
+/// `place_rapier_scene`, `place_arena` over `geom_for` / `hallway_geom_with_slots_and_role`
+/// / the `room_geom*` builders), the projected `place_junction` topology, and the existing
+/// `map_validation` solvability audit. No production code is modified.
+#[cfg(test)]
+mod corpus_parity {
+    use crate::flow::MATCH_SEED;
+    use crate::hallway;
+    use crate::teleport::{
+        Crossing, GapKind, HallwayGeomEndpoints, Nav, Place, PlaceGeom, RoomConnectionSlot,
+        ThresholdSlotId, apply_crossing, contain, corridor_id_for, geom_for,
+        hallway_geom_with_slots_and_role, place_arena, place_junction, place_rapier_scene,
+        place_structural_primitives,
+    };
+    use bevy::math::Vec3;
+    use observed_core::{PlaceId, RoomId, ThresholdId};
+    use observed_facility::map_spec::{CorridorRole, RoomRole};
+    use observed_match::mutable::EXIT_ROOM;
+    use observed_traversal::FpsArena;
+
+    const WALL_HEIGHT: f32 = crate::layout::WALL_HEIGHT;
+
+    /// Every map `RoomRole` (plus the roleless authored/dev fallback), so the corpus sweeps
+    /// every seeded room footprint the game can render.
+    const ROOM_ROLES: [Option<RoomRole>; 12] = [
+        None,
+        Some(RoomRole::Start),
+        Some(RoomRole::Exit),
+        Some(RoomRole::Decision),
+        Some(RoomRole::DecoherenceFork),
+        Some(RoomRole::AnchorCheckpoint),
+        Some(RoomRole::TeleportRelay),
+        Some(RoomRole::Keystone),
+        Some(RoomRole::DualStation),
+        Some(RoomRole::GuardianControl),
+        Some(RoomRole::Monitor),
+        Some(RoomRole::Recovery),
+    ];
+
+    fn room_socket(room: RoomId, slot: u16) -> ThresholdId {
+        ThresholdId::new(PlaceId::Room(room), slot)
+    }
+
+    /// A room-place [`Nav`]: `room` (always `RoomId(0)` in these tests) connects to
+    /// `connections`, with room slots assigned by list order, heading toward `target`, with
+    /// optional map `role`, per-connection corridor roles, and sealed room slots.
+    fn room_nav(
+        connections: &[RoomId],
+        target: Option<RoomId>,
+        role: Option<RoomRole>,
+        corridor_roles: Vec<(RoomId, CorridorRole)>,
+        sealed: Vec<ThresholdSlotId>,
+        seed: u64,
+    ) -> Nav {
+        Nav {
+            connections: connections.to_vec(),
+            connection_slots: connections
+                .iter()
+                .enumerate()
+                .map(|(slot, &target)| RoomConnectionSlot {
+                    target,
+                    slot: ThresholdSlotId(slot as u16),
+                })
+                .collect(),
+            sealed_slots: sealed,
+            hallway_entry_room_slot: None,
+            hallway_exit_room_slot: None,
+            target_room: target,
+            room_role: role,
+            corridor_roles,
+            seed,
+            version: 0,
+            exit_locked: false,
+            exit_room: RoomId(EXIT_ROOM),
+            pinned_corridors: Vec::new(),
+        }
+    }
+
+    /// A hallway-place [`Nav`]: both endpoint room slots are `0`, matching the endpoints fed
+    /// to the geometry builder. `role` carries the corridor role (unused by the crossing
+    /// resolver, which is pure topology, but kept for parity with the geometry it pairs
+    /// with).
+    fn hall_nav(to: RoomId, role: Option<CorridorRole>, seed: u64) -> Nav {
+        Nav {
+            connections: vec![to],
+            connection_slots: vec![RoomConnectionSlot {
+                target: to,
+                slot: ThresholdSlotId(0),
+            }],
+            sealed_slots: Vec::new(),
+            hallway_entry_room_slot: Some(ThresholdSlotId(0)),
+            hallway_exit_room_slot: Some(ThresholdSlotId(0)),
+            target_room: Some(to),
+            room_role: None,
+            corridor_roles: role.map(|r| vec![(to, r)]).unwrap_or_default(),
+            seed,
+            version: 0,
+            exit_locked: false,
+            exit_room: RoomId(EXIT_ROOM),
+            pinned_corridors: Vec::new(),
+        }
+    }
+
+    /// Build a hallway footprint from an explicit template + corridor role, exercising the
+    /// same slot-aware builder the producer and map-validation audit use.
+    fn hall_geom(
+        from: RoomId,
+        to: RoomId,
+        template: &hallway::HallwayTemplate,
+        seed: u64,
+        role: Option<CorridorRole>,
+        exit_locked: bool,
+    ) -> PlaceGeom {
+        hallway_geom_with_slots_and_role(
+            HallwayGeomEndpoints {
+                from,
+                to,
+                from_room_slot: ThresholdSlotId(0),
+                to_room_slot: ThresholdSlotId(0),
+                exit_room: RoomId(EXIT_ROOM),
+            },
+            template,
+            seed,
+            exit_locked,
+            role,
+        )
+    }
+
+    /// The corridor roles a template is exercised under: `Mystery` selects the WFC interior
+    /// for grid (`Maze`) templates, and `Vertical` selects the wellshaft when swapped onto a
+    /// straight template. Every template is also exercised under `None` (the DFS / authored
+    /// fallback).
+    fn roles_for(template: &hallway::HallwayTemplate) -> Vec<Option<CorridorRole>> {
+        if template.grid.is_some() {
+            vec![None, Some(CorridorRole::Mystery)]
+        } else if template.flavor == hallway::HallwayFlavor::Straight {
+            vec![None, Some(CorridorRole::Vertical)]
+        } else {
+            vec![None]
+        }
+    }
+
+    fn inside_any_solid(arena: &FpsArena, p: Vec3) -> bool {
+        arena.solids.iter().any(|s| {
+            p.x >= s.min.x
+                && p.x <= s.max.x
+                && p.y >= s.min.y
+                && p.y <= s.max.y
+                && p.z >= s.min.z
+                && p.z <= s.max.z
+        })
+    }
+
+    /// Invariant 1 — **render ↔ Rapier segment agreement.** Every rendered structural
+    /// segment (`place_structural_primitives`, the list the wall renderer consumes) becomes
+    /// exactly one Rapier collider in `place_rapier_scene`, plus the single floor plate. For
+    /// box places the rendered-segment set is additionally the same length as the legacy
+    /// `place_arena` solids, tying render, arena, and Rapier collision to one geometry
+    /// source. Deliberately dropping or adding a primitive makes the collider count diverge
+    /// (see the report's falsifiable-evidence note).
+    fn assert_render_rapier_agree(geom: &PlaceGeom, floor_y: f32, label: &str) {
+        let primitives = place_structural_primitives(geom, floor_y, WALL_HEIGHT);
+        let scene = place_rapier_scene(geom, floor_y, WALL_HEIGHT);
+        assert_eq!(
+            scene.collider_count(),
+            primitives.len() + 1,
+            "{label}: exactly one Rapier collider per rendered structural segment (+ floor)"
+        );
+        if geom.poly.is_none() {
+            let arena = place_arena(geom, floor_y, WALL_HEIGHT);
+            assert_eq!(
+                primitives.len(),
+                arena.solids.len(),
+                "{label}: rendered box segments match the arena solids one-for-one"
+            );
+        }
+    }
+
+    /// Invariant 1 across the corpus: every seeded room footprint for every `RoomRole`, and
+    /// every hallway flavour (Chicane / Colonnade / Maze DFS+WFC / Gantry / Wellshaft, plus
+    /// straight and locked-exit variants) at two place elevations, produces render and
+    /// Rapier structural segment sets that agree. Rooms are built through the production
+    /// `geom_for` path (so `enforce_active_sockets` runs); halls through the slot-aware
+    /// builder under each supported role.
+    #[test]
+    fn corpus_rendered_and_rapier_structural_segments_agree() {
+        // Rooms: every role × seed × elevation. The 13-gon Monitor footprint and every
+        // hub/standard polygon are covered.
+        for role in ROOM_ROLES {
+            for seed in 0..6u64 {
+                let nav = room_nav(
+                    &[RoomId(1), RoomId(2), RoomId(3)],
+                    Some(RoomId(1)),
+                    role,
+                    Vec::new(),
+                    Vec::new(),
+                    seed,
+                );
+                let geom = geom_for(Place::Room(RoomId(0)), &nav);
+                for floor_y in [0.0f32, 6.5] {
+                    assert_render_rapier_agree(
+                        &geom,
+                        floor_y,
+                        &format!("room role {role:?} seed {seed} floor {floor_y}"),
+                    );
+                }
+            }
+        }
+
+        // Halls: every template (covers Chicane, Colonnade, Gantry, every Maze grid, and the
+        // Wellshaft template directly) × role (DFS/WFC/Vertical/straight) × seed × elevation,
+        // plus a locked-exit-into-the-facility-exit variant per template.
+        for template in &hallway::TEMPLATES {
+            for role in roles_for(template) {
+                for seed in 0..4u64 {
+                    for (to, exit_locked) in [(RoomId(4), false), (RoomId(EXIT_ROOM), true)] {
+                        let geom = hall_geom(RoomId(1), to, template, seed, role, exit_locked);
+                        for floor_y in [0.0f32, 6.5] {
+                            assert_render_rapier_agree(
+                                &geom,
+                                floor_y,
+                                &format!(
+                                    "hall {} role {role:?} seed {seed} to R{} locked {exit_locked} floor {floor_y}",
+                                    template.name, to.0
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The flavour cases the crossability corpus sweeps: one representative template per
+    /// corridor flavour, plus both maze interiors (DFS and WFC) and the wellshaft via the
+    /// production `Vertical` role swap.
+    fn crossability_cases() -> Vec<(
+        &'static str,
+        &'static hallway::HallwayTemplate,
+        Option<CorridorRole>,
+    )> {
+        let straight = hallway::template(0);
+        let chicane = hallway::TEMPLATES
+            .iter()
+            .find(|t| t.flavor == hallway::HallwayFlavor::Chicane)
+            .expect("a chicane template");
+        let colonnade = hallway::TEMPLATES
+            .iter()
+            .find(|t| t.flavor == hallway::HallwayFlavor::Colonnade)
+            .expect("a colonnade template");
+        let gantry = hallway::TEMPLATES
+            .iter()
+            .find(|t| t.flavor == hallway::HallwayFlavor::Gantry)
+            .expect("a gantry template");
+        let maze = hallway::TEMPLATES
+            .iter()
+            .find(|t| t.flavor == hallway::HallwayFlavor::Maze)
+            .expect("a maze template");
+        vec![
+            ("straight", straight, None),
+            ("chicane", chicane, None),
+            ("colonnade", colonnade, None),
+            ("gantry", gantry, None),
+            ("maze-dfs", maze, None),
+            ("maze-wfc", maze, Some(CorridorRole::Mystery)),
+            ("wellshaft", straight, Some(CorridorRole::Vertical)),
+        ]
+    }
+
+    /// Invariant 2 — **both-way crossability.** For every corridor flavour, at every seeded
+    /// layout, every active aperture (each entrance and each elevation) crosses both ways:
+    /// standing in the corridor, each passage gap crosses to the endpoint room it targets;
+    /// and standing in each endpoint room, crossing back re-enters the *same* corridor
+    /// identity. Both directions resolve through the reciprocal `place_junction` partner
+    /// lookup — never a reconstructed room pair.
+    #[test]
+    fn corpus_every_active_aperture_crosses_both_ways() {
+        let from = RoomId(1);
+        let to = RoomId(4);
+        let cid = corridor_id_for(from, to);
+
+        for (name, template, role) in crossability_cases() {
+            for seed in 0..4u64 {
+                let nav = hall_nav(to, role, seed);
+                let hgeom = hall_geom(from, to, template, seed, role, false);
+                let hall = Place::Hallway {
+                    from,
+                    to,
+                    variation: 0,
+                };
+
+                // The hall's endpoint sockets are reciprocally attached in the topology.
+                let topo = place_junction(hall, &nav);
+                for room in [from, to] {
+                    let rsock = room_socket(room, 0);
+                    let partner = topo.partner(rsock).unwrap_or_else(|| {
+                        panic!("{name} seed {seed}: endpoint R{} attached", room.0)
+                    });
+                    assert!(
+                        matches!(partner.place, PlaceId::Corridor(pcid) if pcid == cid),
+                        "{name} seed {seed}: endpoint socket partners into this corridor"
+                    );
+                    assert_eq!(
+                        topo.partner(partner),
+                        Some(rsock),
+                        "{name} seed {seed}: the corridor socket partners reciprocally back"
+                    );
+                }
+
+                // Corridor → room: every active aperture crosses to the room it targets.
+                let passages: Vec<_> = hgeom.gaps.iter().filter(|g| g.kind.is_passage()).collect();
+                assert!(
+                    !passages.is_empty(),
+                    "{name} seed {seed}: the corridor has at least one active aperture"
+                );
+                for gap in &passages {
+                    assert!(
+                        gap.target == from || gap.target == to,
+                        "{name} seed {seed}: an active aperture targets an endpoint room"
+                    );
+                    let (arrived, crossing) = apply_crossing(hall, gap, &nav);
+                    assert_eq!(
+                        arrived,
+                        Place::Room(gap.target),
+                        "{name} seed {seed}: aperture (kind {:?}, floor {}) crosses to R{}",
+                        gap.kind,
+                        gap.floor_y,
+                        gap.target.0
+                    );
+                    assert_eq!(crossing, Crossing::ArrivedRoom(gap.target));
+                }
+
+                // Room → corridor: from each endpoint room, crossing the forward doorway
+                // re-enters the same corridor identity (the reverse direction).
+                for (room, other) in [(from, to), (to, from)] {
+                    let rnav = room_nav(&[other], Some(other), None, Vec::new(), Vec::new(), seed);
+                    let rgeom = geom_for(Place::Room(room), &rnav);
+                    let gap = *rgeom
+                        .gaps
+                        .iter()
+                        .find(|g| g.target == other && g.kind.is_passage())
+                        .unwrap_or_else(|| {
+                            panic!(
+                                "{name} seed {seed}: R{} has a passage toward R{}",
+                                room.0, other.0
+                            )
+                        });
+                    let (entered, crossing) = apply_crossing(Place::Room(room), &gap, &rnav);
+                    match entered {
+                        Place::Hallway { .. } => assert_eq!(
+                            entered.corridor_id(),
+                            Some(cid),
+                            "{name} seed {seed}: R{} re-enters the shared corridor",
+                            room.0
+                        ),
+                        Place::Room(_) => panic!(
+                            "{name} seed {seed}: R{} failed to cross into a corridor",
+                            room.0
+                        ),
+                    }
+                    assert!(
+                        matches!(crossing, Crossing::EnteredHallway { corridor, .. } if corridor == cid),
+                        "{name} seed {seed}: the crossing names the shared corridor"
+                    );
+                }
+            }
+        }
+
+        // Every room footprint (each role) round-trips out through its forward doorway into
+        // the corridor and back through the corridor's entry socket to the origin room.
+        for role in ROOM_ROLES {
+            for seed in 0..3u64 {
+                let nav = room_nav(
+                    &[RoomId(1), RoomId(3)],
+                    Some(RoomId(1)),
+                    role,
+                    Vec::new(),
+                    Vec::new(),
+                    seed,
+                );
+                let room = Place::Room(RoomId(0));
+                let forward = *geom_for(room, &nav).forward_gap().unwrap_or_else(|| {
+                    panic!("room role {role:?} seed {seed} has a forward doorway")
+                });
+                let (hall, _) = apply_crossing(room, &forward, &nav);
+                let entry = *geom_for(hall, &nav)
+                    .gaps
+                    .iter()
+                    .find(|g| g.kind == GapKind::Entry && g.target == RoomId(0))
+                    .expect("the corridor has an entry socket back to the origin room");
+                let (back, arrived) = apply_crossing(hall, &entry, &nav);
+                assert_eq!(
+                    back, room,
+                    "room role {role:?} seed {seed}: round-trips home"
+                );
+                assert_eq!(arrived, Crossing::ArrivedRoom(RoomId(0)));
+            }
+        }
+    }
+
+    /// Invariant 3 — **sealed / locked sockets are never crossable.** Two mechanisms:
+    ///
+    /// * A collapse-sealed room socket is dropped from the junction topology, so it has no
+    ///   partner, its rendered doorway is demoted from a passage to a solid wall, and
+    ///   `apply_crossing` on it leaves the place unchanged. Swept across every room role and
+    ///   seed (with a second live connection kept so the topology stays non-degenerate).
+    /// * A hallway heading into the locked facility exit shows a solid `LockedExit` door:
+    ///   never a passage, and `place_arena` fills its span solid, across every flavour.
+    #[test]
+    fn corpus_sealed_and_locked_sockets_are_never_crossable() {
+        // Sealed room sockets: connection 1 sits on slot 0 (sealed), connection 3 on slot 1
+        // (kept live). Across every role and seed.
+        for role in ROOM_ROLES {
+            for seed in 0..4u64 {
+                let nav = room_nav(
+                    &[RoomId(1), RoomId(3)],
+                    Some(RoomId(1)),
+                    role,
+                    Vec::new(),
+                    vec![ThresholdSlotId(0)],
+                    seed,
+                );
+                let room = Place::Room(RoomId(0));
+                let topology = place_junction(room, &nav);
+
+                assert!(
+                    topology.partner(room_socket(RoomId(0), 0)).is_none(),
+                    "role {role:?} seed {seed}: a sealed socket has no topology partner"
+                );
+                assert!(
+                    topology.partner(room_socket(RoomId(0), 1)).is_some(),
+                    "role {role:?} seed {seed}: the unsealed connection stays crossable"
+                );
+
+                let geom = geom_for(room, &nav);
+                let sealed_gap = geom
+                    .gaps
+                    .iter()
+                    .find(|g| g.target == RoomId(1))
+                    .expect("the sealed relation still owns a doorway slot");
+                assert!(
+                    !sealed_gap.kind.is_passage(),
+                    "role {role:?} seed {seed}: a sealed socket renders as a wall, not a passage"
+                );
+
+                let (after, crossing) = apply_crossing(room, sealed_gap, &nav);
+                assert_eq!(
+                    after, room,
+                    "role {role:?} seed {seed}: a sealed socket cannot be crossed"
+                );
+                assert_eq!(crossing, Crossing::ArrivedRoom(RoomId(0)));
+            }
+        }
+
+        // Locked exit doors: every flavour, heading into the facility exit with the gate
+        // shut, presents a solid LockedExit that is never a passage and is walled off.
+        for template in &hallway::TEMPLATES {
+            for role in roles_for(template) {
+                for seed in 0..3u64 {
+                    let geom = hall_geom(RoomId(7), RoomId(EXIT_ROOM), template, seed, role, true);
+                    let locked: Vec<_> = geom
+                        .gaps
+                        .iter()
+                        .filter(|g| g.kind == GapKind::LockedExit)
+                        .collect();
+                    assert!(
+                        !locked.is_empty(),
+                        "{} role {role:?} seed {seed}: a hall to the shut exit locks its door",
+                        template.name
+                    );
+                    let arena = place_arena(&geom, 0.0, WALL_HEIGHT);
+                    for gap in locked {
+                        assert!(
+                            !gap.kind.is_passage(),
+                            "{} role {role:?} seed {seed}: a locked exit is not a passage",
+                            template.name
+                        );
+                        if geom.poly.is_none() {
+                            // Box halls: the locked doorway's wall span stays a solid arena
+                            // segment (only `is_passage` gaps are cut out).
+                            assert!(
+                                inside_any_solid(
+                                    &arena,
+                                    Vec3::new(gap.center.x, 1.0, gap.center.y)
+                                ),
+                                "{} role {role:?} seed {seed}: the locked exit doorway is solid",
+                                template.name
+                            );
+                        } else {
+                            // Polygon halls (the wellshaft): the angled perimeter is owned by
+                            // `contain`, not arena solids — a body stepping toward the locked
+                            // doorway is pulled back in, exactly as it would be at any wall.
+                            let outside = gap.center + gap.normal * 0.3;
+                            let clamped = contain(&geom, outside, 0.4);
+                            assert!(
+                                (clamped - outside).length() > 0.01,
+                                "{} role {role:?} seed {seed}: the locked exit on a polygon hall is a solid wall",
+                                template.name
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Invariant 4 — **reroutes keep the generated graph solvable.** The existing
+    /// `map_validation` audit re-derives every room and every corridor's teleport geometry
+    /// across a spread of layout seeds *and decohere versions* — each version is a reroute
+    /// that re-rolls hallway variations — and flood-checks that a body of the controller's
+    /// radius can still route entry→exit / centre→forward-doorway on the rebuilt geometry.
+    /// A green audit over multiple freshly generated map graphs is the corpus proof that
+    /// reroutes never strand the graph. (The full runtime reroute path is additionally
+    /// proven by `generated_maps_run_complete_matches_across_a_seed_corpus`.)
+    #[test]
+    fn corpus_reroutes_keep_generated_maps_solvable() {
+        for map_seed in 0..4u64 {
+            let spec = crate::map_catalog::default_map_spec(map_seed);
+            let issues = crate::map_validation::audit_map_iterations(&spec, MATCH_SEED, 3, 4);
+            assert!(
+                issues.is_empty(),
+                "map seed {map_seed}: reroute-solvability audit failed across decohere versions:\n{}",
+                issues
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
+        }
+    }
+
+    /// Invariant 5 — **per-place Rapier scenes leak no colliders (lifecycle).** Building the
+    /// Rapier scene for every place across the whole corpus in sequence, each scene is
+    /// self-contained: its collider count is exactly its own rendered-segment count (+ the
+    /// floor), never a running total. A scene that shared or accumulated a global collider
+    /// set would make later counts exceed `primitives + 1`. Together with
+    /// `corpus_match_reset_leaves_no_rapier_scene_or_colliders_behind` (the real Match
+    /// reset path), this closes the "reset/exit leaves no Rapier bodies or colliders behind"
+    /// invariant.
+    #[test]
+    fn corpus_place_rapier_scenes_are_self_contained_and_leak_no_colliders() {
+        let mut built = 0usize;
+
+        for role in ROOM_ROLES {
+            for seed in 0..3u64 {
+                let nav = room_nav(
+                    &[RoomId(1), RoomId(2), RoomId(3)],
+                    Some(RoomId(1)),
+                    role,
+                    Vec::new(),
+                    Vec::new(),
+                    seed,
+                );
+                let geom = geom_for(Place::Room(RoomId(0)), &nav);
+                let primitives = place_structural_primitives(&geom, 0.0, WALL_HEIGHT);
+                let scene = place_rapier_scene(&geom, 0.0, WALL_HEIGHT);
+                assert_eq!(
+                    scene.collider_count(),
+                    primitives.len() + 1,
+                    "room role {role:?} seed {seed}: scene is self-contained (no leaked colliders)"
+                );
+                built += 1;
+                // `scene` and its collider set drop here; the next iteration starts clean.
+            }
+        }
+
+        for template in &hallway::TEMPLATES {
+            for role in roles_for(template) {
+                for seed in 0..3u64 {
+                    let geom = hall_geom(RoomId(1), RoomId(4), template, seed, role, false);
+                    let primitives = place_structural_primitives(&geom, 0.0, WALL_HEIGHT);
+                    let scene = place_rapier_scene(&geom, 0.0, WALL_HEIGHT);
+                    assert_eq!(
+                        scene.collider_count(),
+                        primitives.len() + 1,
+                        "hall {} role {role:?} seed {seed}: scene is self-contained (no leaked colliders)",
+                        template.name
+                    );
+                    built += 1;
+                }
+            }
+        }
+
+        assert!(
+            built > 70,
+            "the corpus lifecycle sweep covers the full room + hall place set (built {built})"
+        );
+    }
+}
