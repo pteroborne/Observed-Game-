@@ -1,11 +1,19 @@
 [build]
 # One absolute cache shared by the primary checkout and sibling worktrees.
-target-dir = "O:/Observed 2/target"
+# Must live on a native Linux filesystem: mold writes output via mmap(MAP_SHARED),
+# which the ntfs3 driver (used for the BigFastDrive mount) does not support.
+# On /var/tmp (root btrfs partition, 46G free) rather than /home (29G total,
+# not enough headroom for a full-workspace debug build across game + labs).
+target-dir = "/var/tmp/observed-2-target"
 
 [target.x86_64-pc-windows-msvc]
 # Rust ships rust-lld with this toolchain; it is substantially faster than the
 # default MSVC linker for Bevy's large dependency graph.
 linker = "rust-lld.exe"
+
+[target.x86_64-unknown-linux-gnu]
+# mold links Bevy's large dependency graph much faster than GNU ld.
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
 
 [alias]
 # Dynamic Bevy linking is a development-only optimization. Keeping it behind
