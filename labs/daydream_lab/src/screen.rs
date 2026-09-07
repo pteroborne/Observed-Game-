@@ -102,6 +102,7 @@ fn view() -> (Vec3, Vec3) {
         // Into the corner, so the two runs of screens are read against each
         // other rather than one at a time.
         Ok("corner") => (Vec3::new(1.9, 1.42, 1.4), Vec3::new(-3.0, 1.15, -5.6)),
+        Ok("compare") => (Vec3::new(0.0, 2.1, 3.2), Vec3::new(0.0, 2.1, BACK)),
         _ => (Vec3::new(0.85, 1.24, 2.6), Vec3::new(-0.15, 1.05, BACK)),
     }
 }

@@ -102,6 +102,10 @@ fn view() -> (Vec3, Vec3) {
         Ok("low") => (Vec3::new(0.0, 1.15, 22.0), Vec3::new(0.0, 4.4, DAIS_Z)),
         // Out on one of the cantilevered walkways, looking back across.
         Ok("gallery") => (Vec3::new(11.5, 8.4, -12.0), Vec3::new(-2.0, 3.4, -52.0)),
+        // The pose the WFC portraits are taken from: eye height, level, and
+        // pointed down the axis. Only for comparing the two, and deliberately
+        // not a good photograph of either.
+        Ok("compare") => (Vec3::new(0.0, 2.1, 16.0), Vec3::new(0.0, 2.1, DAIS_Z)),
         _ => (Vec3::new(0.0, 3.6, 27.0), Vec3::new(0.0, 5.0, DAIS_Z)),
     }
 }

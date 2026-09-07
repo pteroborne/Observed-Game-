@@ -136,6 +136,10 @@ fn view() -> (Vec3, Vec3) {
         // camera has to stay inside the stair's radius or it ends up buried
         // in a tread.
         Ok("landing") => (Vec3::new(6.2, 33.0, 4.8), Vec3::new(-4.5, 9.0, -5.0)),
+        // Level, which is not how a shaft wants to be seen - but the WFC
+        // portrait is level, and a comparison that tilted one of them would be
+        // measuring the tilt.
+        Ok("compare") => (Vec3::new(0.0, 2.1, 8.0), Vec3::new(0.0, 2.1, -10.0)),
         _ => (Vec3::new(2.2, 2.6, 2.6), Vec3::new(0.0, 44.0, -0.6)),
     }
 }

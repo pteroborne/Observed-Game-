@@ -91,6 +91,7 @@ fn view() -> (Vec3, Vec3) {
         Ok("pocket") => (Vec3::new(6.0, 1.60, 9.0), Vec3::new(-7.0, 1.45, -12.0)),
         // Down on the carpet. The ceiling gets very close from here.
         Ok("low") => (Vec3::new(0.0, 0.55, 12.0), Vec3::new(-2.0, 1.30, -14.0)),
+        Ok("compare") => (Vec3::new(1.5, 2.1, 13.0), Vec3::new(-4.0, 2.1, -14.0)),
         _ => (Vec3::new(1.5, 1.62, 13.0), Vec3::new(-4.0, 1.34, -14.0)),
     }
 }

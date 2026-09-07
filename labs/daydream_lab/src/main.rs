@@ -361,13 +361,20 @@ fn setup(
 ) {
     // The room goes up first: it owns its own geometry and its own sun, and
     // tells the rig where to stand and what colour the air is.
-    let staging = match scene() {
+    let mut staging = match scene() {
         "shaft" => shaft::build(&mut commands, &mut meshes, &mut materials),
         "monument" => monument::build(&mut commands, &mut meshes, &mut materials),
         "backrooms" => backrooms::build(&mut commands, &mut meshes, &mut materials, &mut images),
         "screen" => screen::build(&mut commands, &mut meshes, &mut materials, &mut images),
         _ => hall::build(&mut commands, &mut meshes, &mut materials, &mut images),
     };
+
+    // The comparison shots have to share a lens with the facility portraits or
+    // the difference between the two images includes the difference between two
+    // focal lengths, which is nobody's question.
+    if std::env::var("OBSERVED2_DAYDREAM_VIEW").as_deref() == Ok("compare") {
+        staging.fov = std::f32::consts::FRAC_PI_4;
+    }
 
     commands.insert_resource(ClearColor(staging.haze));
     commands.insert_resource(GlobalAmbientLight {

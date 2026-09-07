@@ -36,7 +36,7 @@ use observed_match::hex_wfc::{HexMatchConfig, HexWfcMatch};
 use super::{CameraMode, FacilityCamera, FacilityState, FacilityStatus, LabViewMode};
 
 /// The same pinned seed the bot-POV capture uses, so the two are comparable.
-const TOUR_SEED: u64 = 0xa11c_0000_0000_0000;
+pub(super) const TOUR_SEED: u64 = 0xa11c_0000_0000_0000;
 /// Frames spent travelling between two neighbouring cells.
 const FRAMES_PER_STEP: u32 = 7;
 /// Frames held on arrival at a district, panning, before moving on.
@@ -84,7 +84,7 @@ pub(crate) struct DistrictTour {
 
 /// The cell of `register` with the smallest total travel distance to the rest of
 /// its own district.
-fn medoid(world: &HexWfcWorld, register: ArchitectureRegister) -> Option<HexCoord> {
+pub(super) fn medoid(world: &HexWfcWorld, register: ArchitectureRegister) -> Option<HexCoord> {
     let cells: Vec<HexCoord> = world
         .architecture
         .iter()
