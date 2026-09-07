@@ -907,7 +907,8 @@ pub fn architecture(register: observed_content::ArchitectureRegister) -> Distric
         Register::ShadowScreen => {
             // Dark, but there is light *behind* the screens - it is the members
             // that are dark, not the district.
-            palette.ambient_brightness = 48.0;
+            palette.ambient_brightness = 55.0;
+            palette.fog_color = Color::srgb(0.20, 0.16, 0.12);
             palette.fog_start = 9.0;
             palette.fog_end = 30.0;
             palette.key_shadows_enabled = true;
@@ -929,9 +930,13 @@ pub fn architecture(register: observed_content::ArchitectureRegister) -> Distric
             palette.fog_end = 36.0;
         }
         Register::OverlitGrid => {
-            palette.ambient_brightness = 140.0;
-            palette.fog_start = 18.0;
-            palette.fog_end = 48.0;
+            // Always noon, and the scene it is named for is the brightest room
+            // in this project by a distance. It sits near the top of the legal
+            // ambient range rather than in the middle of it.
+            palette.ambient_brightness = 190.0;
+            palette.fog_color = Color::srgb(0.74, 0.68, 0.40);
+            palette.fog_start = 14.0;
+            palette.fog_end = 44.0;
             palette.key_shadows_enabled = false;
             palette.key_intensity = 0.0;
         }
@@ -955,9 +960,10 @@ pub fn architecture(register: observed_content::ArchitectureRegister) -> Distric
             // Lit for a guest. One axis held for eleven cells only works if you
             // can see down it, so this is the second-longest view in the
             // facility after the Thin's.
-            palette.ambient_brightness = 88.0;
+            palette.ambient_brightness = 150.0;
+            palette.fog_color = Color::srgb(0.70, 0.68, 0.56);
             palette.fog_start = 14.0;
-            palette.fog_end = 50.0;
+            palette.fog_end = 56.0;
             palette.key_intensity = 95_000_000.0;
             palette.key_range = 64.0;
         }
@@ -983,7 +989,8 @@ pub fn architecture(register: observed_content::ArchitectureRegister) -> Distric
             // cannot claim working light and also be the place you cannot see
             // in. This is the level at which its own geometry is legible, which
             // is the only number the fiction was ever really asking for.
-            palette.ambient_brightness = 96.0;
+            palette.ambient_brightness = 130.0;
+            palette.fog_color = Color::srgb(0.86, 0.90, 0.94);
             palette.fog_start = 14.0;
             palette.fog_end = 40.0;
             palette.pools_rhythm = true;
@@ -1093,17 +1100,28 @@ fn architecture_material(register: observed_content::ArchitectureRegister) -> [[
         Register::Monolith => [[0.14, 0.14, 0.14], [0.34, 0.34, 0.33], [0.24, 0.24, 0.24]],
         // Always noon: not bright, *even*. Near-white with barely any hue, so
         // nothing in the room casts or catches. The one pale district.
-        Register::OverlitGrid => [[0.42, 0.43, 0.42], [0.80, 0.82, 0.80], [0.74, 0.76, 0.75]],
+        // The Backrooms, exactly: commercial carpet, patterned wallpaper, and
+        // a suspended tile that is the same yellow at a third value. Was a
+        // near-white with no hue, which is what "overlit" had been read as -
+        // but the scene it is named for is not bright, it is *yellow*.
+        Register::OverlitGrid => [[0.63, 0.54, 0.28], [0.80, 0.73, 0.41], [0.79, 0.75, 0.55]],
         // Pale green-grey: the colour of every corridor built to be cleaned
         // rather than looked at.
         Register::Institutional => [[0.17, 0.19, 0.17], [0.46, 0.52, 0.46], [0.36, 0.40, 0.36]],
         // Faceted limestone, warm and ceremonial. Built for a guest.
-        Register::FacetMonument => [[0.22, 0.19, 0.14], [0.64, 0.55, 0.40], [0.48, 0.43, 0.34]],
+        // Khaki underfoot, jade overhead, bone in the reveals. The bone-
+        // limestone reading was defensible and it is not what the reference
+        // frames show: Forerunner work is a cool green structure standing on a
+        // warm floor, and losing the jade loses the district.
+        Register::FacetMonument => [[0.63, 0.56, 0.33], [0.17, 0.43, 0.37], [0.29, 0.27, 0.22]],
         // Cold structural concrete at a scale nobody finished.
         Register::Megastructure => [[0.10, 0.12, 0.14], [0.28, 0.32, 0.37], [0.20, 0.23, 0.26]],
         // Painted steel and oxide. The Well is the one district that was ever
         // maintained, and rust is what maintenance looks like when it stops.
-        Register::Wellshaft => [[0.16, 0.09, 0.06], [0.42, 0.24, 0.16], [0.30, 0.20, 0.15]],
+        // Cold structural concrete; the warmth comes from the lamps rather than
+        // from the walls. The oxide reading made the whole district warm, which
+        // is what a silo looks like only where the light actually lands.
+        Register::Wellshaft => [[0.36, 0.38, 0.37], [0.56, 0.58, 0.55], [0.25, 0.27, 0.29]],
         // Timber shelving wall to wall: a library is a building made of its own
         // contents.
         Register::InfiniteGallery => [[0.16, 0.12, 0.07], [0.44, 0.32, 0.19], [0.33, 0.26, 0.18]],
@@ -1180,16 +1198,22 @@ fn architecture_light(register: observed_content::ArchitectureRegister) -> (Colo
         // No hue at all, which has to include the light. Mass under an overcast.
         Register::Monolith => (Color::srgb(0.88, 0.89, 0.90), Color::srgb(0.36, 0.38, 0.40)),
         // Fluorescent, and slightly sick with it.
-        Register::OverlitGrid => (Color::srgb(1.0, 0.98, 0.80), Color::srgb(0.52, 0.50, 0.36)),
+        Register::OverlitGrid => (Color::srgb(1.0, 0.97, 0.78), Color::srgb(0.88, 0.82, 0.54)),
         // The tube in a corridor built to be cleaned: green, and unkind.
         Register::Institutional => (Color::srgb(0.86, 0.95, 0.88), Color::srgb(0.34, 0.42, 0.38)),
-        // Lit for a guest who never came, in the colour limestone is warm in.
-        Register::FacetMonument => (Color::srgb(1.0, 0.93, 0.79), Color::srgb(0.42, 0.40, 0.34)),
+        // A weak, high, shadowless fill and almost no key. The scene is lit by
+        // the seams in its own reveals rather than by anything you could point
+        // at, so the ambient carries it.
+        Register::FacetMonument => (Color::srgb(0.96, 0.94, 0.86), Color::srgb(0.80, 0.80, 0.74)),
         // The one district that keeps the cold. Nothing has lit this in years
         // and there is nothing warm left down here to light it.
         Register::Megastructure => (Color::srgb(0.68, 0.78, 0.94), Color::srgb(0.26, 0.32, 0.44)),
         // Tungsten under working light: the district that was maintained.
-        Register::Wellshaft => (Color::srgb(1.0, 0.85, 0.63), Color::srgb(0.38, 0.36, 0.36)),
+        // Tungsten lamps against a cold sky down the shaft. This is the one
+        // register whose fill is deliberately the opposite temperature to its
+        // key, and it is safe only because its concrete is neutral enough to
+        // have no side for the light to cancel.
+        Register::Wellshaft => (Color::srgb(1.0, 0.80, 0.55), Color::srgb(0.42, 0.50, 0.64)),
         // Timber, paper and reading lamps.
         Register::InfiniteGallery => (Color::srgb(1.0, 0.90, 0.73), Color::srgb(0.38, 0.35, 0.31)),
         // Daylight, and a lot of it. The longest view in the facility.
@@ -1310,8 +1334,10 @@ pub fn architecture_surface(
         // more headroom in it than anybody has ever spent. Nothing had to be
         // overridden to light this; the values were simply timid.
         return match role {
+            // Tatami, not a black floor. A near-black floor under a lit wall
+            // reads as a hole rather than a room you could sit down in.
             ArchitectureSurfaceRole::Floor => Treatment {
-                base_color: Color::srgb(0.055, 0.043, 0.036),
+                base_color: Color::srgb(0.40, 0.355, 0.235),
                 emissive: LinearRgba::rgb(0.002, 0.0015, 0.001),
                 signal: false,
                 edge: None,
@@ -1323,7 +1349,7 @@ pub fn architecture_surface(
                 edge: None,
             },
             ArchitectureSurfaceRole::Ceiling => Treatment {
-                base_color: Color::srgb(0.095, 0.078, 0.066),
+                base_color: Color::srgb(0.072, 0.056, 0.042),
                 emissive: LinearRgba::rgb(0.004, 0.003, 0.002),
                 signal: false,
                 edge: None,
