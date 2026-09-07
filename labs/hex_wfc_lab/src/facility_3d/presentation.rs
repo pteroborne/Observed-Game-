@@ -58,8 +58,13 @@ pub(super) fn rebuild_geometry(
         // lab had the same bug: a preview that reproduces the facility's
         // lighting and then paints it with its own colours is previewing a
         // different building.
-        let register = world
-            .world
+        // From the facility being drawn, not from `LabState`. They are
+        // different solves: the district tour installs its own world, so
+        // looking a piece's register up in `LabState` coloured this building
+        // from a different one - and produced real district colours the whole
+        // time, just not this cell's, which is why it survived several rounds
+        // of looking straight at it.
+        let register = state
             .architecture
             .get(&piece.source_cell)
             .copied()

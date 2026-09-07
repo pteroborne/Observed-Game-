@@ -25,6 +25,7 @@
 //! is what you want when the question is what this place looks like.
 
 use bevy::app::AppExit;
+use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use observed_content::ArchitectureRegister;
@@ -203,6 +204,7 @@ pub(crate) fn run(
     mut mode: ResMut<LabViewMode>,
     mut plan_cameras: Query<&mut Camera, (With<Camera2d>, Without<FacilityCamera>)>,
     mut facility_cameras: Query<&mut Camera, With<FacilityCamera>>,
+    facility_camera_ids: Query<Entity, With<FacilityCamera>>,
     mut status: Query<&mut Visibility, With<FacilityStatus>>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -240,6 +242,12 @@ pub(crate) fn run(
             (facility.fly_position, facility.fly_position, None)
         } else {
             let index = tour.step.min(cells.len() - 1);
+            // The register of the cell the camera is *in*, not the one the leg
+            // is travelling to. Naming frames after the destination meant a
+            // frame called `monolith` routinely showed somebody else's wall,
+            // which cost an hour of believing a `SurfaceWeave::None` district
+            // had grown stripes.
+            let standing_in = facility.architecture.get(&cells[index]).copied();
             let here = Vec3::from_array(hex_origin(cells[index])) + Vec3::Y * EYE;
             let next = cells
                 .get(index + 1)
@@ -248,9 +256,37 @@ pub(crate) fn run(
             let t = tour.frame_in_step as f32 / FRAMES_PER_STEP as f32;
             let position = next.map_or(here, |next| here.lerp(next, t));
             let ahead = next.unwrap_or(here + Vec3::X);
-            (position, ahead, leg.arrival)
+            (position, ahead, standing_in.or(leg.arrival))
         }
     };
+
+    // Light the walk from the palette of the district it is walking through.
+    //
+    // This was a fixed blue-grey ambient and a fixed key, which made the tour
+    // an instrument that could show material changes and could never show a
+    // lighting one - and it is the instrument a session's worth of palette work
+    // was being checked against. Ambient is a global resource and a tour is one
+    // continuous walk, so the only way to show ten districts' ambients is to
+    // change it at the boundary, which is exactly what the game does as a
+    // player crosses one.
+    if let Some(register) = label {
+        let palette = observed_style::architecture(register);
+        commands.insert_resource(GlobalAmbientLight {
+            color: palette.ambient_color,
+            brightness: palette.ambient_brightness,
+            ..default()
+        });
+        for camera in &facility_camera_ids {
+            commands.entity(camera).insert(DistanceFog {
+                color: palette.fog_color,
+                falloff: FogFalloff::Linear {
+                    start: palette.fog_start,
+                    end: palette.fog_end,
+                },
+                ..default()
+            });
+        }
+    }
 
     facility.fly_position = position;
     let delta = look_at - position;

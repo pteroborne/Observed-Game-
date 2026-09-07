@@ -72,6 +72,15 @@ struct FacilityState {
     landmarks: Vec<landmarks::FacilityLandmark>,
     landmark_index: Option<usize>,
     stream_focus: HexCoord,
+    /// Which district each cell of *this* facility belongs to.
+    ///
+    /// Carried here rather than read from `LabState` because they are not the
+    /// same building. The district tour builds its own solve and installs it
+    /// with [`FacilityState::rebuild`], so a renderer that looked up a piece's
+    /// register in `LabState` was colouring one facility from another's map -
+    /// silently, and with entirely plausible-looking results, because every
+    /// colour it produced was a real district colour. Just not this cell's.
+    architecture: std::collections::HashMap<HexCoord, observed_content::ArchitectureRegister>,
 }
 
 impl FacilityState {
@@ -105,6 +114,7 @@ impl FacilityState {
             collider_view: false,
             overlay: true,
             dirty: true,
+            architecture: world.architecture.iter().map(|(k, v)| (*k, *v)).collect(),
             landmarks: landmarks::build(world),
             landmark_index: None,
             stream_focus: world.config.spawn(),
@@ -137,6 +147,7 @@ impl FacilityState {
         } else {
             CameraMode::Walk
         };
+        self.architecture = world.architecture.iter().map(|(k, v)| (*k, *v)).collect();
         self.landmarks = landmarks::build(world);
         self.landmark_index = None;
         self.stream_focus = world.config.spawn();
