@@ -971,7 +971,15 @@ pub fn architecture(register: observed_content::ArchitectureRegister) -> Distric
         Register::Wellshaft => {
             // The one district that was ever maintained, and the one whose
             // whole design is people seeing each other. Working light.
-            palette.ambient_brightness = 66.0;
+            //
+            // It had 66 of a 40-to-200 range, which is the bottom third, and a
+            // flythrough showed the consequence rather than argued it: the Well
+            // rendered as the darkest thing in the facility, its authored plate
+            // courses barely readable and its landing invisible. A district
+            // cannot claim working light and also be the place you cannot see
+            // in. This is the level at which its own geometry is legible, which
+            // is the only number the fiction was ever really asking for.
+            palette.ambient_brightness = 96.0;
             palette.fog_start = 14.0;
             palette.fog_end = 40.0;
             palette.pools_rhythm = true;
