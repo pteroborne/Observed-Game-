@@ -899,6 +899,10 @@ pub fn district_for_architecture(register: observed_content::ArchitectureRegiste
 pub fn architecture(register: observed_content::ArchitectureRegister) -> DistrictPalette {
     use observed_content::ArchitectureRegister as Register;
     let mut palette = district(district_for_architecture(register));
+    // Before the arms, so any of them can still overrule it.
+    let (light, ambient) = architecture_light(register);
+    palette.light_color = light;
+    palette.ambient_color = ambient;
     match register {
         Register::ShadowScreen => {
             // Dark, but there is light *behind* the screens - it is the members
@@ -1150,6 +1154,49 @@ pub struct SurfacePattern {
     /// black; these stay well below one because the whole shell is already
     /// dark and a hard line would read as a signal rather than as a joint.
     pub depth: f32,
+}
+
+/// The temperature a district is lit at, and the fill behind it.
+///
+/// Nine of the ten registers inherited these from the gameplay `District` they
+/// map onto, and those districts carry the old cold neon-noir scheme. The
+/// consequence was arithmetic and total: `palette_tint_for_surface` mixes the
+/// district's light into every surface, so the Facet Monument - warm bone
+/// limestone, lit for a guest - was being lit by the Archive's blue-white at
+/// `(0.72, 0.86, 1.0)`, and the two cancelled almost exactly. Its wall
+/// rendered `(0.624, 0.618, 0.591)`: neutral grey, from a warm material and a
+/// cold light, at any blend ratio you like.
+///
+/// A district's light and its material have to agree about what the place is
+/// made of. Ambient here is a darker, less saturated relative of the key rather
+/// than its complement, because these two fields do double duty - they light
+/// the scene *and* they tint the albedo - and a cool fill under a warm key
+/// would put the cancellation straight back.
+fn architecture_light(register: observed_content::ArchitectureRegister) -> (Color, Color) {
+    use observed_content::ArchitectureRegister as Register;
+    match register {
+        // Low sun through paper. The warmest thing in the building.
+        Register::ShadowScreen => (Color::srgb(1.0, 0.87, 0.68), Color::srgb(0.40, 0.36, 0.34)),
+        // No hue at all, which has to include the light. Mass under an overcast.
+        Register::Monolith => (Color::srgb(0.88, 0.89, 0.90), Color::srgb(0.36, 0.38, 0.40)),
+        // Fluorescent, and slightly sick with it.
+        Register::OverlitGrid => (Color::srgb(1.0, 0.98, 0.80), Color::srgb(0.52, 0.50, 0.36)),
+        // The tube in a corridor built to be cleaned: green, and unkind.
+        Register::Institutional => (Color::srgb(0.86, 0.95, 0.88), Color::srgb(0.34, 0.42, 0.38)),
+        // Lit for a guest who never came, in the colour limestone is warm in.
+        Register::FacetMonument => (Color::srgb(1.0, 0.93, 0.79), Color::srgb(0.42, 0.40, 0.34)),
+        // The one district that keeps the cold. Nothing has lit this in years
+        // and there is nothing warm left down here to light it.
+        Register::Megastructure => (Color::srgb(0.68, 0.78, 0.94), Color::srgb(0.26, 0.32, 0.44)),
+        // Tungsten under working light: the district that was maintained.
+        Register::Wellshaft => (Color::srgb(1.0, 0.85, 0.63), Color::srgb(0.38, 0.36, 0.36)),
+        // Timber, paper and reading lamps.
+        Register::InfiniteGallery => (Color::srgb(1.0, 0.90, 0.73), Color::srgb(0.38, 0.35, 0.31)),
+        // Daylight, and a lot of it. The longest view in the facility.
+        Register::Thinning => (Color::srgb(0.94, 0.96, 1.0), Color::srgb(0.46, 0.50, 0.56)),
+        // The ochre one. Its own light was already right and stays.
+        Register::LiminalGrid => (Color::srgb(1.0, 0.96, 0.78), Color::srgb(0.48, 0.45, 0.32)),
+    }
 }
 
 /// What each register's structural surface is divided by.
@@ -2897,6 +2944,54 @@ mod tests {
         assert!(architecture(ArchitectureRegister::Wellshaft).pools_rhythm);
         assert!(architecture(ArchitectureRegister::Megastructure).fog_end <= 31.0);
         assert!(!architecture(ArchitectureRegister::OverlitGrid).key_shadows_enabled);
+    }
+
+    /// A district's light must not cancel its own material.
+    ///
+    /// This is the bug that made every warm district render grey. The Facet
+    /// Monument is bone limestone and inherited the Archive's blue-white key,
+    /// and because [`palette_tint_for_surface`] mixes the light into the
+    /// albedo, a warm material and a cold light summed to neutral - at any
+    /// blend ratio. The number said nothing was wrong, because pairwise
+    /// separation was fine; the facility just looked like one grey building.
+    ///
+    /// So: whatever temperature a register's wall is authored at, the surface
+    /// it renders as has to still be on that side of neutral. The tolerance is
+    /// wide on purpose. Light is allowed to cool a warm material substantially;
+    /// it is not allowed to turn it over.
+    #[test]
+    fn no_register_is_lit_in_the_colour_that_cancels_it() {
+        use observed_content::ArchitectureRegister;
+
+        for register in ArchitectureRegister::ALL {
+            let material = architecture_surface(register, ArchitectureSurfaceRole::Wall);
+            let authored = material.base_color.to_srgba();
+            let rendered = hex_shell_surface(register, ArchitectureSurfaceRole::Wall)
+                .base_color
+                .to_srgba();
+            let authored_warmth = authored.red - authored.blue;
+            let rendered_warmth = rendered.red - rendered.blue;
+            // Materials that are themselves neutral have no side to be on.
+            if authored_warmth.abs() < 0.02 {
+                continue;
+            }
+            assert!(
+                authored_warmth.signum() == rendered_warmth.signum()
+                    || rendered_warmth.abs() < 0.01,
+                "{} is authored {} and renders {}: its light is cancelling its material",
+                register.slug(),
+                if authored_warmth > 0.0 {
+                    "warm"
+                } else {
+                    "cool"
+                },
+                if rendered_warmth > 0.0 {
+                    "warm"
+                } else {
+                    "cool"
+                },
+            );
+        }
     }
 
     /// The weave exists because nine of ten registers shared one structural
