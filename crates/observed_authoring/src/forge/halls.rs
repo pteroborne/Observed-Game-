@@ -2032,11 +2032,16 @@ pub fn hall_pocket_overlit() -> String {
     // corner may sit is 64 + (112 - |x|) * 64 / 112, and the skirting adds two
     // units to every side of that. The outermost stub is the short one for
     // exactly that reason, not for composition.
+    // Every stub clears the door axis by at least forty units. The first cut
+    // of these came within sixteen, and at a quarter of the district that was
+    // survivable; at half of it a spectator ran out of tick budget before it
+    // could escape the building. A pocket has to stop the eye without also
+    // stopping the body, and the margin is what separates the two.
     const STUBS: [(f64, f64, f64, f64); 4] = [
-        (-52.0, -36.0, -88.0, -16.0),
-        (-8.0, 8.0, 26.0, 100.0),
-        (36.0, 52.0, -88.0, -20.0),
-        (76.0, 92.0, 28.0, 68.0),
+        (-52.0, -36.0, -92.0, -44.0),
+        (-8.0, 8.0, 44.0, 104.0),
+        (36.0, 52.0, -92.0, -46.0),
+        (76.0, 92.0, 44.0, 71.0),
     ];
 
     let mut brushes = String::from("// Floor and lid\n");
@@ -2371,11 +2376,13 @@ pub fn hall_pocket_overlit_b() -> String {
     const SKIRT_TOP: f64 = 12.0;
     // Mirrored and re-spaced against the first pocket rather than reshuffled,
     // so the two read as the same building rather than two ideas about it.
+    // Same forty-unit clearance as the first pocket. This one had a stub
+    // straddling the axis outright, which is a wall rather than a pocket.
     const STUBS: [(f64, f64, f64, f64); 4] = [
-        (-88.0, -72.0, -30.0, 34.0),
-        (-30.0, -14.0, -96.0, -22.0),
-        (18.0, 34.0, 24.0, 98.0),
-        (66.0, 82.0, -70.0, -24.0),
+        (-88.0, -72.0, 40.0, 72.0),
+        (-30.0, -14.0, -96.0, -46.0),
+        (18.0, 34.0, 46.0, 100.0),
+        (66.0, 82.0, -76.0, -44.0),
     ];
 
     let mut brushes = String::from("// Floor and lid\n");

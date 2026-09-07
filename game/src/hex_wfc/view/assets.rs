@@ -131,7 +131,26 @@ impl HexWfcVisualAssets {
                         style::surface(SurfaceRole::WellshaftStone),
                         wall_texture.clone(),
                     ),
-                    boundary: tinted(style::surface(SurfaceRole::Wall), wall_texture.clone()),
+                    // The facility's own edge, in the district's material.
+                    //
+                    // This was one generic grey for all ten registers, and it
+                    // is a lot of what you see: a boundary piece is the shell
+                    // a district is enclosed by. Ten districts wearing the same
+                    // envelope is most of why the building read as one grey
+                    // place wearing faint tints, and the preview had already
+                    // decided the other way - it maps Boundary to the
+                    // district's ceiling, which is why a tour looked more like
+                    // a set of districts than the game did.
+                    //
+                    // `ramp` and `shaft` above deliberately keep their generic
+                    // treatments. SafeBypass and WellshaftStone are *semantic*
+                    // - they say "this is a way up" and "this is a shaft" - and
+                    // recolouring them per district would trade a gameplay cue
+                    // for a decorative one.
+                    boundary: tinted(
+                        style::architecture_surface(register, ArchitectureSurfaceRole::Ceiling),
+                        wall_texture.clone(),
+                    ),
                 }
             })
             .collect();
