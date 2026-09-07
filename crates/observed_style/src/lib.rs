@@ -1772,7 +1772,7 @@ fn hex_shell_albedo(register: observed_content::ArchitectureRegister) -> f32 {
         // Painted steel under working light.
         Register::Wellshaft => 0.45,
         // One mass, and mass does not reflect.
-        Register::Monolith => 0.38,
+        Register::Monolith => 0.24,
         // The district is literally what stands between you and the light.
         Register::ShadowScreen => 0.30,
         // The longest unobserved. Nothing has lit this in a very long time.
@@ -1803,7 +1803,7 @@ pub fn palette_tint_for_surface(t: &Treatment, palette: &DistrictPalette) -> Col
     let mut rgb = [0.0; 3];
     for i in 0..3 {
         let palette_channel = light[i] * 0.68 + ambient[i] * 0.32;
-        rgb[i] = (role[i] * 0.28 + palette_channel * 0.72) * 0.55 * brightness;
+        rgb[i] = (role[i] * 0.60 + palette_channel * 0.40) * 0.55 * brightness;
     }
     Color::srgb(rgb[0], rgb[1], rgb[2])
 }
@@ -2472,6 +2472,26 @@ mod tests {
     /// chroma to separate anything: two surfaces can be authored a warm brown
     /// and a cold blue, render as 0.06 and 0.04 grey, and measure 2.7 apart.
     ///
+    /// # The blend, and what changed the answer
+    ///
+    /// The material's share of [`palette_tint_for_surface`] is 0.60. It was
+    /// 0.28, which meant the district's *light* decided what a surface looked
+    /// like and the authored material barely registered: a jade-and-khaki
+    /// monument rendered as a grey tiled corridor.
+    ///
+    /// Raising it costs separation at the dark end and the cost is real -
+    /// Monolith / Megastructure sits at 2.3 and Shadow Screen / Monolith at
+    /// 2.5, both around one just-noticeable difference. That was judged worth
+    /// paying against a side-by-side of the districts and the hand-built
+    /// scenes they were authored from, where the whole facility read as one
+    /// grey building. Three near-black districts that are told apart by
+    /// geometry rather than by wall colour is a better failure than ten
+    /// districts that are all the same grey.
+    ///
+    /// Monolith moved to 0.24 albedo in the same change. It sits between the
+    /// other two dark registers and was colliding with whichever one it was
+    /// nearer; 0.24 is the point where it is about equally far from both.
+    ///
     /// # A hypothesis that failed, kept because it was expensive
     ///
     /// [`palette_tint_for_surface`] blends the authored material at 0.28
@@ -2484,7 +2504,14 @@ mod tests {
     /// It made the tight end *worse* - Shadow Screen / Megastructure fell from
     /// 2.7 to 1.4 - because the thing the palette was contributing to those two
     /// was not hue but a luminance difference, and the authored materials are
-    /// closer in luminance than the lights are. The blend is unchanged.
+    /// closer in luminance than the lights are.
+    ///
+    /// That reading was correct and the conclusion drawn from it was not. The
+    /// question this survey answers is "can two districts be told apart", and
+    /// the question that mattered was "does a district look like the thing it
+    /// was authored to be". Pairwise dE is silent on the second, and a facility
+    /// can score well on the first while every room in it is grey. The blend
+    /// was raised later on picture evidence; see above.
     ///
     /// # What did work
     ///
