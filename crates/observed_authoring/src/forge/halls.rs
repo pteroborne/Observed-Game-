@@ -1980,7 +1980,7 @@ pub fn hall_gate_monument() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_gate_monument", "hall_straight", 0, 1, 6)
+        &Meta::cell("authored/hall_gate_monument", "hall_straight", 0, 1, 14)
             .with_register_scope("facet_monument")
             .emit(),
     );
@@ -2070,7 +2070,7 @@ pub fn hall_pocket_overlit() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_pocket_overlit", "hall_straight", 0, 1, 6)
+        &Meta::cell("authored/hall_pocket_overlit", "hall_straight", 0, 1, 20)
             .with_register_scope("overlit_grid")
             .emit(),
     );
@@ -2157,7 +2157,7 @@ pub fn hall_screen_shoji() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_screen_shoji", "hall_straight", 0, 1, 6)
+        &Meta::cell("authored/hall_screen_shoji", "hall_straight", 0, 1, 30)
             .with_register_scope("shadow_screen")
             .emit(),
     );
@@ -2176,6 +2176,20 @@ pub fn hall_screen_shoji() -> String {
 }
 
 /// The Welcome between its gates: a bay, so a run of cells reads as one axis.
+///
+/// # On the weights in this family
+///
+/// A side-by-side of the lab scenes against the districts authored from them
+/// showed corridors where there should have been architecture, and the cause
+/// was arithmetic rather than authoring. Every district's `hall_straight` pool
+/// contains the generic halls - `hall_straight` at 10, `_buttressed` at 7,
+/// `_datum` at 7 - and a district tile authored at 6 loses to the plain
+/// corridor ten to six. Five cells in six of a district were nothing to do
+/// with it.
+///
+/// The character tiles in this family are weighted to win. It is not subtle
+/// and it should not be: a district that is mostly not itself is not a
+/// district, it is a corridor with a tint.
 ///
 /// This tile exists because of what a multi-cell composition turned out to
 /// cost. Rooms that span several hexes go through `RoomBlueprint`, keyed by a
@@ -2242,7 +2256,7 @@ pub fn hall_bay_monument() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_bay_monument", "hall_straight", 0, 1, 9)
+        &Meta::cell("authored/hall_bay_monument", "hall_straight", 0, 1, 30)
             .with_register_scope("facet_monument")
             .emit(),
     );
@@ -2286,7 +2300,7 @@ pub fn hall_turn_monument() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_turn_monument", "hall_turn_60", 0, 1, 7)
+        &Meta::cell("authored/hall_turn_monument", "hall_turn_60", 0, 1, 24)
             .with_register_scope("facet_monument")
             .emit(),
     );
@@ -2329,7 +2343,7 @@ pub fn hall_turn_shoji() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_turn_shoji", "hall_turn_60", 0, 1, 7)
+        &Meta::cell("authored/hall_turn_shoji", "hall_turn_60", 0, 1, 24)
             .with_register_scope("shadow_screen")
             .emit(),
     );
@@ -2392,7 +2406,7 @@ pub fn hall_pocket_overlit_b() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_pocket_overlit_b", "hall_straight", 0, 1, 6)
+        &Meta::cell("authored/hall_pocket_overlit_b", "hall_straight", 0, 1, 20)
             .with_register_scope("overlit_grid")
             .emit(),
     );
@@ -2444,7 +2458,7 @@ pub fn hall_landing_wellshaft() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_landing_wellshaft", "hall_straight", 0, 1, 6)
+        &Meta::cell("authored/hall_landing_wellshaft", "hall_straight", 0, 1, 26)
             .with_register_scope("wellshaft")
             .emit(),
     );

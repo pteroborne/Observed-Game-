@@ -770,14 +770,14 @@ mod tests {
         // because the *solver's output* moved, and that constant is the only
         // channel by which such a change reaches this hash at all.
         const CATALOG_HASH: &str =
-            "65b5a1108b22347b30775b94083b6bbb8d2d31645b61c341429453b39bad2681";
+            "7d07d7ae7afd54547359e11389c9502b51d7f38d7143a69822cbd1db3bff9db9";
         const PROFILE_HASH: &str =
             "5c1bc69db058d4e3332e755326548f887d46f215d81fdeb454591cd9c2c0104e";
         // Folds the catalog and the profile. Both sides moved this time, which
         // is the point: a peer on the old build now fails the handshake instead
         // of joining and generating a different facility.
         const SIMULATION_HASH: &str =
-            "c97d4932be5693134153f2a794b2bbb4319061628069640b3c4ab87b3654b0e0";
+            "ba3db75016af042e36a434cd7f1c9f1dfa89906fda3b1effb2c81db501fcc513";
 
         let root = committed_tiles();
         let compiled_text =

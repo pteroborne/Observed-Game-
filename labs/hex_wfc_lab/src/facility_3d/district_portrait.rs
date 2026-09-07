@@ -20,7 +20,7 @@ use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use observed_content::ArchitectureRegister;
 use observed_facility::hex_wfc::HexWfcWorld;
-use observed_hex::{HexCoord, hex_origin};
+use observed_hex::{HexCoord, hex_origin, travel_distance};
 use observed_match::hex_wfc::{HexMatchConfig, HexWfcMatch};
 
 use super::district_tour::{TOUR_SEED, medoid, tour_config};
@@ -35,6 +35,14 @@ const EYE: f32 = 2.1;
 const SETTLE: u32 = 24;
 /// How far behind the medoid to stand, in metres.
 const STAND_BACK: f32 = 5.0;
+/// Cells photographed per district.
+///
+/// One is a sample of one, and that cannot show a *distribution*. Weighted
+/// selection is deterministic per cell, so raising a tile's share of its
+/// district from a sixth to a half need not flip any particular cell - and
+/// when it did not, a single-frame portrait reported no change at all while
+/// the mix underneath it had moved by a factor of three.
+const SAMPLES: usize = 4;
 
 #[derive(Resource)]
 pub(crate) struct DistrictPortraits {
@@ -100,18 +108,30 @@ pub(crate) fn setup(mut commands: Commands, mut facility: ResMut<FacilityState>)
     )
     .expect("district portrait match must build");
 
-    let stops = ArchitectureRegister::ALL
-        .iter()
-        .filter_map(|register| {
-            medoid(&game.facility, *register).map(|cell| {
-                (
-                    *register,
-                    cell,
-                    longest_run(&game.facility, cell, *register),
-                )
-            })
-        })
-        .collect();
+    let mut stops: Vec<(ArchitectureRegister, HexCoord, f32)> = Vec::new();
+    for register in ArchitectureRegister::ALL {
+        let Some(anchor) = medoid(&game.facility, register) else {
+            continue;
+        };
+        // The medoid, then cells spread across the district by travel distance
+        // from it, so a sheet shows what the district actually builds rather
+        // than one lucky or unlucky cell.
+        let mut cells: Vec<HexCoord> = game
+            .facility
+            .architecture
+            .iter()
+            .filter(|(_, r)| **r == register)
+            .map(|(cell, _)| *cell)
+            .collect();
+        cells.sort_by_key(|cell| travel_distance(anchor, *cell));
+        for index in 0..SAMPLES {
+            let pick = index * cells.len() / SAMPLES;
+            let Some(cell) = cells.get(pick).copied() else {
+                continue;
+            };
+            stops.push((register, cell, longest_run(&game.facility, cell, register)));
+        }
+    }
 
     facility.rebuild(&game.facility);
     facility.camera_mode = CameraMode::FreeFly;
@@ -199,9 +219,10 @@ pub(crate) fn run(
     commands
         .spawn(Screenshot::primary_window())
         .observe(save_to_disk(format!(
-            "{}/wfc_{}.png",
+            "{}/wfc_{}_{}.png",
             portraits.dir,
-            register.slug()
+            register.slug(),
+            portraits.at % SAMPLES
         )));
     portraits.settle = 0;
     portraits.at += 1;
