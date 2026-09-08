@@ -1,5 +1,6 @@
 //! Loading the runtime tile catalog for the lab, and pinning modules in it.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use observed_content::ArchitectureRegister;
@@ -48,12 +49,33 @@ fn pin_modules(catalog: &mut observed_authoring::RuntimeHexCatalog) {
             continue;
         };
         let mut hits = 0usize;
+        // What the pinned module can actually be chosen *instead of*. Selection
+        // buckets by port signature and by assembly family before weight is
+        // ever consulted, so raising one module's weight only reaches the cells
+        // whose signature it serves. Every other cell in the district draws
+        // from a bucket the pin never touched, and a reviewer reading four
+        // byte-identical portraits has no way to tell that from "the tile
+        // changed nothing".
+        let mut reachable: BTreeSet<(u16, String, u8)> = BTreeSet::new();
+        let mut pool: BTreeMap<(u16, String, u8), Vec<String>> = BTreeMap::new();
         for cell in &mut catalog.cells {
             if cell.key.register != register || cell.key.archetype != archetype {
                 continue;
             }
+            let bucket = (
+                cell.signature.0,
+                cell.assembly
+                    .as_ref()
+                    .map(|a| a.variant.family.0.clone())
+                    .unwrap_or_default(),
+                cell.assembly.as_ref().map_or(0, |a| a.variant.rotation),
+            );
+            pool.entry(bucket.clone())
+                .or_default()
+                .push(cell.source_id.clone());
             if cell.source_id == wanted {
                 cell.weight = 60_000;
+                reachable.insert(bucket);
                 hits += 1;
             } else {
                 cell.weight = 1;
@@ -63,6 +85,36 @@ fn pin_modules(catalog: &mut observed_authoring::RuntimeHexCatalog) {
             hits > 0,
             "OBSERVED2_HEX_PIN found no module {wanted} for {register}/{archetype}",
         );
+        let shared: usize = pool
+            .iter()
+            .filter(|(bucket, _)| reachable.contains(bucket))
+            .map(|(_, members)| members.len())
+            .sum();
+        let hulls = catalog
+            .cells
+            .iter()
+            .find(|cell| cell.source_id == wanted)
+            .map_or(0, |cell| cell.hulls.len());
+        eprintln!(
+            "pin {register}/{archetype}={wanted}: {hits} rotations, {hulls} hulls, \
+             reaching {} of {} selection buckets ({shared} modules compete)",
+            reachable.len(),
+            pool.len(),
+        );
+        // The full pool is worth seeing when a pin appears to do nothing, and
+        // is far too long to print on every run.
+        if std::env::var("OBSERVED2_HEX_PIN_VERBOSE").is_ok() {
+            for (bucket, members) in &pool {
+                let mark = if reachable.contains(bucket) { '*' } else { ' ' };
+                eprintln!(
+                    "  {mark} sig {:#06x} family {:?} rot {} <- {}",
+                    bucket.0,
+                    bucket.1,
+                    bucket.2,
+                    members.join(", ")
+                );
+            }
+        }
     }
 }
 
