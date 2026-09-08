@@ -2261,7 +2261,7 @@ pub fn hall_bay_monument() -> String {
     out.push_str(GENERATED_NOTE);
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell("authored/hall_bay_monument", "hall_straight", 0, 1, 30)
+        &Meta::cell("authored/hall_bay_monument", "hall_straight", 0, 1, 18)
             .with_register_scope("facet_monument")
             .emit(),
     );
@@ -2468,6 +2468,215 @@ pub fn hall_landing_wellshaft() -> String {
         &Meta::cell("authored/hall_landing_wellshaft", "hall_straight", 0, 1, 26)
             .with_register_scope("wellshaft")
             .emit(),
+    );
+    out.push_str(&tile_cell_default());
+    for face in doors {
+        out.push_str(&lateral_port(
+            face,
+            "door",
+            &format!("{}_port", FACE_NAMES[face]),
+            0,
+            0,
+            0,
+        ));
+    }
+    out
+}
+
+/// The rib: the Welcome's single most identifying thing.
+///
+/// The reference frames are not a corridor with piers at the doorway, which is
+/// what the gate tile gives. They are a *colonnade of A-frames* - legs splayed
+/// at the floor, stepping inward in courses as they rise, carrying a lintel
+/// across the axis - and a run of them marching away is the whole picture.
+/// This is the tile that makes a Facet Monument run look like the scene rather
+/// than like a hall that happens to be jade.
+///
+/// The taper is stepped rather than smooth for the reason the gate's is: it is
+/// what the frames show, and it is the only version a brush can build.
+pub fn hall_rib_monument() -> String {
+    let doors = [0usize, 3];
+    // (z0, z1, |y| inner, |y| outer, half-depth along the axis).
+    const COURSES: [(f64, f64, f64, f64, f64); 3] = [
+        (FLOOR_TOP, 44.0, 62.0, 96.0, 11.0),
+        (44.0, 80.0, 56.0, 84.0, 9.0),
+        (80.0, 108.0, 50.0, 72.0, 7.5),
+    ];
+
+    let mut brushes = hall_shell(&doors);
+    brushes.push_str("// The rib: two splayed legs and the lintel they carry\n");
+    for (z0, z1, inner, outer, depth) in COURSES {
+        for side in [-1.0_f64, 1.0] {
+            brushes.push_str(&boxed(
+                (-depth, (inner * side).min(outer * side), z0),
+                (depth, (inner * side).max(outer * side), z1),
+            ));
+        }
+    }
+    // The lintel sits well clear of the doorway: a rib you have to duck under
+    // is a lintel, and a rib you walk beneath without noticing is architecture.
+    brushes.push_str(&boxed((-12.0, -58.0, 104.0), (12.0, 58.0, 118.0)));
+    brushes.push_str(&boxed((-8.0, -46.0, 96.0), (8.0, 46.0, 104.0)));
+
+    brushes.push_str("// The family's reveal, unchanged across the seam\n");
+    for face in [1usize, 2, 4, 5] {
+        brushes.push_str(&band(face, WALL, WALL + 7.0, FLOOR_TOP, 44.0));
+    }
+
+    let mut out =
+        String::from("// Straight, Facet Monument: the rib, and the run it belongs to.\n");
+    out.push_str(GENERATED_NOTE);
+    out.push_str(&worldspawn(&brushes));
+    out.push_str(
+        &Meta::cell("authored/hall_rib_monument", "hall_straight", 0, 1, 34)
+            .with_register_scope("facet_monument")
+            .emit(),
+    );
+    out.push_str(&tile_cell_default());
+    for face in doors {
+        out.push_str(&lateral_port(
+            face,
+            "door",
+            &format!("{}_port", FACE_NAMES[face]),
+            0,
+            0,
+            0,
+        ));
+    }
+    out
+}
+
+/// A walkway cantilevered over the axis, bent rather than run straight.
+///
+/// The plan in the reference frames is chevroned: walkways are arrowheads and
+/// dog-legs reaching out over a void, never rectangles. It is the most
+/// identifying thing about the geometry after the ribs and it could not be
+/// authored at all until a thin, wide hull at mid height stopped rendering as
+/// wall - in this district that would have been a *jade* walkway, which is the
+/// one colour a floor here must not be.
+pub fn hall_gallery_monument() -> String {
+    let doors = [0usize, 3];
+    let mut brushes = hall_shell(&doors);
+
+    // Two wings meeting at an angle, reaching in from one side only. A plate
+    // across the middle is a bridge and closes the axis this district exists
+    // to hold open.
+    brushes.push_str("// The gallery: an arrowhead, not a bridge\n");
+    for wing in [
+        [(-88.0, 40.0), (-16.0, 22.0), (-16.0, 54.0), (-88.0, 68.0)],
+        [(-16.0, 22.0), (76.0, 42.0), (76.0, 70.0), (-16.0, 54.0)],
+    ] {
+        brushes.push_str(&prism(&wing, 56.0, 64.0, None, 1.5, 0.0));
+    }
+    brushes.push_str("// Brackets, which are the only thing holding it up\n");
+    for x in [-64.0, -8.0, 52.0] {
+        brushes.push_str(&boxed((x - 5.0, 34.0, 40.0), (x + 5.0, 58.0, 56.0)));
+    }
+
+    brushes.push_str("// The family's reveal\n");
+    for face in [1usize, 2, 4, 5] {
+        brushes.push_str(&band(face, WALL, WALL + 7.0, FLOOR_TOP, 44.0));
+    }
+
+    let mut out = String::from("// Straight, Facet Monument: a walkway out over the axis, bent.\n");
+    out.push_str(GENERATED_NOTE);
+    out.push_str(&worldspawn(&brushes));
+    out.push_str(
+        &Meta::cell("authored/hall_gallery_monument", "hall_straight", 0, 1, 18)
+            .with_register_scope("facet_monument")
+            .emit(),
+    );
+    out.push_str(&tile_cell_default());
+    for face in doors {
+        out.push_str(&lateral_port(
+            face,
+            "door",
+            &format!("{}_port", FACE_NAMES[face]),
+            0,
+            0,
+            0,
+        ));
+    }
+    out
+}
+
+/// Light in the joint, which is the district's oldest rule.
+///
+/// "A lamp is an object and an object has a size, and they did not want you to
+/// know what size anything was." So there are no lamps here: the reveal between
+/// two masses carries a strip, and every one of them runs away to a vanishing
+/// point. `wall_fixture` is exactly this - a recessed strip in the reveal, with
+/// its own light source behind it - and the district had never used it.
+pub fn hall_seam_monument() -> String {
+    let doors = [0usize, 3];
+    let mut brushes = hall_shell(&doors);
+    let mut lights = String::new();
+
+    brushes.push_str("// Two courses, stepping back as they rise\n");
+    for face in [1usize, 2, 4, 5] {
+        brushes.push_str(&band(face, WALL, WALL + 8.0, FLOOR_TOP, 40.0));
+        brushes.push_str(&band(face, WALL, WALL + 4.0, 56.0, 84.0));
+        // And the line of light in the reveal between them.
+        let (fixture, source) = wall_fixture(face, 0.5, 48.0, 96.0);
+        brushes.push_str(&fixture);
+        lights.push_str(&source);
+    }
+
+    let mut out =
+        String::from("// Straight, Facet Monument: there are no lamps, only lit reveals.\n");
+    out.push_str(GENERATED_NOTE);
+    out.push_str(&worldspawn(&brushes));
+    out.push_str(
+        &Meta::cell("authored/hall_seam_monument", "hall_straight", 0, 1, 22)
+            .with_register_scope("facet_monument")
+            .emit(),
+    );
+    out.push_str(&tile_cell_default());
+    for face in doors {
+        out.push_str(&lateral_port(
+            face,
+            "door",
+            &format!("{}_port", FACE_NAMES[face]),
+            0,
+            0,
+            0,
+        ));
+    }
+    out.push_str(&lights);
+    out
+}
+
+/// Where three axes meet, still holding all three.
+///
+/// A district that only has straights and elbows becomes generic the moment the
+/// solver needs to branch, and branching is common: a junction reverting to the
+/// house corridor puts a plain grey room in the middle of the Welcome.
+pub fn hall_junction_3way_monument() -> String {
+    let doors = [0usize, 2, 4];
+    let mut brushes = hall_shell(&doors);
+
+    brushes.push_str("// The family's reveal, on what wall is left\n");
+    for face in [1usize, 3, 5] {
+        brushes.push_str(&band(face, WALL, WALL + 7.0, FLOOR_TOP, 44.0));
+    }
+    // A coffer over the crossing, so the meeting of three axes is a place.
+    brushes.push_str("// A coffer over the crossing\n");
+    brushes.push_str(&boxed((-54.0, -54.0, 104.0), (54.0, 54.0, 118.0)));
+    brushes.push_str(&boxed((-38.0, -38.0, 96.0), (38.0, 38.0, 104.0)));
+
+    let mut out = String::from("// Junction, Facet Monument: three axes, all of them held.\n");
+    out.push_str(GENERATED_NOTE);
+    out.push_str(&worldspawn(&brushes));
+    out.push_str(
+        &Meta::cell(
+            "authored/hall_junction_3way_monument",
+            "hall_junction_3way",
+            0,
+            1,
+            20,
+        )
+        .with_register_scope("facet_monument")
+        .emit(),
     );
     out.push_str(&tile_cell_default());
     for face in doors {
@@ -3051,6 +3260,10 @@ pub fn builders() -> Vec<Builder> {
         ("hall_screen_shoji", hall_screen_shoji),
         ("hall_bay_monument", hall_bay_monument),
         ("hall_turn_monument", hall_turn_monument),
+        ("hall_rib_monument", hall_rib_monument),
+        ("hall_gallery_monument", hall_gallery_monument),
+        ("hall_seam_monument", hall_seam_monument),
+        ("hall_junction_3way_monument", hall_junction_3way_monument),
         ("hall_turn_shoji", hall_turn_shoji),
         ("hall_pocket_overlit_b", hall_pocket_overlit_b),
         ("hall_landing_wellshaft", hall_landing_wellshaft),

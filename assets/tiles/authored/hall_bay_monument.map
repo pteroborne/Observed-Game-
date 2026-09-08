@@ -236,7 +236,7 @@
 "variant" "0"
 "levels" "1"
 "rotation_policy" "sixfold"
-"weight" "30"
+"weight" "18"
 }
 {
 "classname" "tile_cell"
