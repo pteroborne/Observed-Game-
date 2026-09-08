@@ -397,6 +397,7 @@ impl CompiledTileCatalog {
                                 deck: rotated_deck.clone(),
                                 contract: runtime_contract.clone(),
                                 assembly: assembly.clone(),
+                                source_id: module.id.clone(),
                             });
                         }
                         ModuleKind::Room => runtime.rooms.push(RoomPrototype {

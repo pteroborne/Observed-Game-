@@ -330,6 +330,7 @@ fn compatibility_report(
         },
         contract: None,
         assembly: None,
+        source_id: module.id.clone(),
     };
     certify_runtime_prototype(&module.id, &prototype, profile)
 }

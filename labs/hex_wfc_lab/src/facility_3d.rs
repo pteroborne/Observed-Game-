@@ -1,6 +1,7 @@
 //! Phase 92 continuous 3D walkthrough projection for the solved hex facility.
 mod bot_pov;
 mod capture;
+mod content;
 mod controls;
 mod district_portrait;
 mod district_tour;
@@ -12,7 +13,6 @@ use std::sync::Arc;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
-use observed_content::ArchitectureRegister;
 use observed_facility::hex_wfc::{HexArchetype, HexWfcWorld};
 use observed_hex::{HexCoord, HexFace, PortClass, TILE_LEVEL_HEIGHT, face_edge, hex_origin};
 use observed_match::hex_wfc::{HexMatchContent, HexWfcGeometrySnapshot};
@@ -221,30 +221,7 @@ fn tile_dir() -> PathBuf {
     }
 }
 
-fn load_content() -> Arc<HexMatchContent> {
-    let base = tile_dir();
-    let slugs = ArchitectureRegister::ALL.map(ArchitectureRegister::slug);
-    Arc::new(HexMatchContent::load(&base, &slugs).expect("canonical runtime tile catalog loads"))
-}
-
-fn is_production_world(world: &HexWfcWorld) -> bool {
-    world.config.cols >= 28 && world.config.rows >= 20 && world.config.levels >= 10
-}
-
-fn scene_for_world(snapshot: &HexWfcGeometrySnapshot, production: bool) -> RapierTraversalScene {
-    if !production {
-        return snapshot.rapier_scene();
-    }
-    // Production-corpus mode is a free-fly visual atlas. Avoid constructing a
-    // second, facility-wide Rapier world that cannot be used in this mode.
-    let arena = ArenaSpec {
-        colliders: Vec::new(),
-        floor_y: snapshot.arena.floor_y,
-        safety_center: snapshot.arena.safety_center,
-        safety_half: snapshot.arena.safety_half,
-    };
-    RapierTraversalScene::from_arena_spec(&arena)
-}
+use content::{is_production_world, load_content, scene_for_world};
 
 fn spawn_pose(world: &HexWfcWorld, config: &FpsConfig) -> (Vec3, f32) {
     let coord = world.config.spawn();

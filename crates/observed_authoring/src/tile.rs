@@ -129,6 +129,19 @@ pub struct TilePrototype {
     /// content: authoring v1/v2 and compiled catalog v3 declare no family, so
     /// those prototypes keep the flat `(archetype, register, signature)` path.
     pub assembly: Option<RuntimeAssembly>,
+    /// Which authored module this prototype came from, for tooling that needs
+    /// to address one by name.
+    ///
+    /// The runtime key is `(archetype, register, variant)` and `variant` is
+    /// `authored_variant * 6 + rotation`, so every module authored at variant
+    /// zero - which is most of them - shares a key with all its siblings and
+    /// selection between them is by weight alone. That is correct for the
+    /// solver and useless for a person: there was no way to say "show me
+    /// *that* tile", which is why several rounds of photographs came back
+    /// identical after the corpus underneath them had changed.
+    ///
+    /// Empty for compatibility content, which has no module to name.
+    pub source_id: String,
 }
 
 impl TilePrototype {
@@ -592,6 +605,9 @@ pub fn parse_tile(text: &str) -> Result<TilePrototype, TileError> {
         deck,
         contract: None,
         assembly: None,
+        // A `.map` parsed straight off disk has no compiled module id; callers
+        // that need one attach it themselves.
+        source_id: String::new(),
     })
 }
 
