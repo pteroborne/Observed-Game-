@@ -321,14 +321,14 @@ fn production_catalog_selection_is_pinned_for_spectator_seeds() {
         (
             1u64,
             293usize,
-            0x1560_cd53_c23d_10cbu64,
+            0x5b2d_745a_b9c0_9489u64,
             45usize,
             0x95e0_1b87_e452_104cu64,
         ),
         (
             10_000_031u64,
             238usize,
-            0x615d_ae9d_0577_9a43u64,
+            0x5ff7_870f_3692_9e65u64,
             29usize,
             0xe5db_a473_4a53_b1a3u64,
         ),

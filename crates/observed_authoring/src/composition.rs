@@ -770,14 +770,14 @@ mod tests {
         // because the *solver's output* moved, and that constant is the only
         // channel by which such a change reaches this hash at all.
         const CATALOG_HASH: &str =
-            "cfe28d95bf64be5573a60d44610b4646fa931fa97f590f43d46db29e3c5ebf1f";
+            "73354e249658a41c656b70647848f06d726ebb1c82bdca8bb7ddc82707afbc81";
         const PROFILE_HASH: &str =
             "5c1bc69db058d4e3332e755326548f887d46f215d81fdeb454591cd9c2c0104e";
         // Folds the catalog and the profile. Both sides moved this time, which
         // is the point: a peer on the old build now fails the handshake instead
         // of joining and generating a different facility.
         const SIMULATION_HASH: &str =
-            "c933786badb23777b0e8b959267518dc0a7fdc7b90e9570497c586bcc963f812";
+            "d8687bf15fbd6ca3976837d58e36443b0e10aad10f109040e29035e636fff70a";
 
         let root = committed_tiles();
         let compiled_text =
@@ -790,7 +790,7 @@ mod tests {
             .filter(|module| module.archetype == "stair_tower")
             .collect::<Vec<_>>();
         assert_eq!(compiled.simulation_content_hash, CATALOG_HASH);
-        assert_eq!(compiled.modules.len(), 358, "committed strict source count");
+        assert_eq!(compiled.modules.len(), 361, "committed strict source count");
         // 1 doorless + every one-to-four-door pattern, in three vertical
         // connectivities: (1 + 6 + 15 + 20 + 15) * 3. Was 66, when the family
         // stopped at two doors and there was no branching landing.

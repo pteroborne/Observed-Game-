@@ -2483,6 +2483,58 @@ pub fn hall_landing_wellshaft() -> String {
     out
 }
 
+/// One rib, standing across a given axis.
+///
+/// `along` is the direction the rib is thin in - the way you walk through it -
+/// and the legs splay out to either side of it. Factored out because the
+/// district needs ribs on straights, on turns and in pairs, and a rib that is
+/// built three different ways is three different ribs.
+fn rib(
+    along: (f64, f64),
+    courses: &[(f64, f64, f64, f64, f64)],
+    lintel: (f64, f64, f64),
+) -> String {
+    let across = (-along.1, along.0);
+    let quad = |t: f64, half: f64, depth: f64| {
+        let c = (across.0 * t, across.1 * t);
+        [
+            (
+                c.0 - across.0 * half - along.0 * depth,
+                c.1 - across.1 * half - along.1 * depth,
+            ),
+            (
+                c.0 + across.0 * half - along.0 * depth,
+                c.1 + across.1 * half - along.1 * depth,
+            ),
+            (
+                c.0 + across.0 * half + along.0 * depth,
+                c.1 + across.1 * half + along.1 * depth,
+            ),
+            (
+                c.0 - across.0 * half + along.0 * depth,
+                c.1 - across.1 * half + along.1 * depth,
+            ),
+        ]
+    };
+    let mut out = String::new();
+    for (z0, z1, inner, outer, depth) in courses.iter().copied() {
+        let half = (outer - inner) * 0.5;
+        for side in [-1.0_f64, 1.0] {
+            out.push_str(&prism(
+                &quad(side * (inner + half), half, depth),
+                z0,
+                z1,
+                None,
+                0.0,
+                0.0,
+            ));
+        }
+    }
+    let (reach, z0, z1) = lintel;
+    out.push_str(&prism(&quad(0.0, reach, 12.0), z0, z1, None, 1.5, 0.0));
+    out
+}
+
 /// The rib: the Welcome's single most identifying thing.
 ///
 /// The reference frames are not a corridor with piers at the doorway, which is
@@ -2671,6 +2723,168 @@ pub fn hall_junction_3way_monument() -> String {
         &Meta::cell(
             "authored/hall_junction_3way_monument",
             "hall_junction_3way",
+            0,
+            1,
+            20,
+        )
+        .with_register_scope("facet_monument")
+        .emit(),
+    );
+    out.push_str(&tile_cell_default());
+    for face in doors {
+        out.push_str(&lateral_port(
+            face,
+            "door",
+            &format!("{}_port", FACE_NAMES[face]),
+            0,
+            0,
+            0,
+        ));
+    }
+    out
+}
+
+/// A rib carried round the elbow, so a turn is still the Welcome.
+///
+/// The rib stands across the bisector of the two doors rather than across
+/// either of them, which is what makes a corner read as a place you arrive at
+/// rather than as the join between two corridors.
+pub fn hall_rib_turn_monument() -> String {
+    let doors = [0usize, 5];
+    let mut brushes = hall_shell(&doors);
+
+    let (m0, m1) = (face_mid(doors[0]), face_mid(doors[1]));
+    let bis = (m0.0 + m1.0, m0.1 + m1.1);
+    let length = bis.0.hypot(bis.1).max(1.0);
+    let along = (bis.0 / length, bis.1 / length);
+
+    brushes.push_str("// The rib, across the bisector of the elbow\n");
+    brushes.push_str(&rib(
+        along,
+        &[
+            (FLOOR_TOP, 44.0, 56.0, 88.0, 10.0),
+            (44.0, 80.0, 52.0, 78.0, 8.5),
+            (80.0, 106.0, 48.0, 68.0, 7.0),
+        ],
+        (54.0, 104.0, 118.0),
+    ));
+    brushes.push_str("// The family's reveal\n");
+    for face in [1usize, 2, 3, 4] {
+        brushes.push_str(&band(face, WALL, WALL + 7.0, FLOOR_TOP, 44.0));
+    }
+
+    let mut out = String::from("// Turn, Facet Monument: the rib turns with the axis.\n");
+    out.push_str(GENERATED_NOTE);
+    out.push_str(&worldspawn(&brushes));
+    out.push_str(
+        &Meta::cell("authored/hall_rib_turn_monument", "hall_turn_60", 0, 1, 30)
+            .with_register_scope("facet_monument")
+            .emit(),
+    );
+    out.push_str(&tile_cell_default());
+    for face in doors {
+        out.push_str(&lateral_port(
+            face,
+            "door",
+            &format!("{}_port", FACE_NAMES[face]),
+            0,
+            0,
+            0,
+        ));
+    }
+    out
+}
+
+/// Two ribs to a cell, for the cadence a single rib cannot give.
+///
+/// One rib per eight metres is a rhythm the eye counts and finds regular. The
+/// scene's colonnade is closer than that and its irregularity is the point -
+/// so this cell carries a pair, and a run mixing pairs with singles stops
+/// beating in time with the cell grid. It is the same argument as the coffers
+/// at three spacings, one level up.
+pub fn hall_rib_pair_monument() -> String {
+    let doors = [0usize, 3];
+    let mut brushes = hall_shell(&doors);
+    brushes.push_str("// A pair of ribs, off-centre so the cadence is not the grid\n");
+    for offset in [-34.0_f64, 30.0] {
+        let piece = rib(
+            (1.0, 0.0),
+            &[
+                (FLOOR_TOP, 46.0, 58.0, 90.0, 7.0),
+                (46.0, 84.0, 54.0, 80.0, 6.0),
+                (84.0, 108.0, 50.0, 70.0, 5.0),
+            ],
+            (52.0, 106.0, 118.0),
+        );
+        brushes.push_str(&translate(&piece, offset, 0.0, 0.0));
+    }
+    brushes.push_str("// The family's reveal\n");
+    for face in [1usize, 2, 4, 5] {
+        brushes.push_str(&band(face, WALL, WALL + 7.0, FLOOR_TOP, 44.0));
+    }
+
+    let mut out = String::from("// Straight, Facet Monument: two ribs, and an uneven beat.\n");
+    out.push_str(GENERATED_NOTE);
+    out.push_str(&worldspawn(&brushes));
+    out.push_str(
+        &Meta::cell("authored/hall_rib_pair_monument", "hall_straight", 0, 1, 22)
+            .with_register_scope("facet_monument")
+            .emit(),
+    );
+    out.push_str(&tile_cell_default());
+    for face in doors {
+        out.push_str(&lateral_port(
+            face,
+            "door",
+            &format!("{}_port", FACE_NAMES[face]),
+            0,
+            0,
+            0,
+        ));
+    }
+    out
+}
+
+/// Four axes meeting, still held.
+pub fn hall_junction_4way_monument() -> String {
+    let doors = [0usize, 2, 3, 5];
+    let mut brushes = hall_shell(&doors);
+    brushes.push_str("// Reveal on what wall is left\n");
+    for face in [1usize, 4] {
+        brushes.push_str(&band(face, WALL, WALL + 7.0, FLOOR_TOP, 44.0));
+    }
+    // Corner piers instead of a rib: a rib across a four-way blocks one of the
+    // four, and the district's rule is that an axis is never interrupted.
+    brushes.push_str("// Corner piers, stepping in as they rise\n");
+    for (sx, sy) in [(-1.0_f64, -1.0_f64), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+        for (z0, z1, inset) in [
+            (FLOOR_TOP, 48.0, 0.0),
+            (48.0, 86.0, 5.0),
+            (86.0, 110.0, 9.0),
+        ] {
+            brushes.push_str(&boxed(
+                (
+                    (sx * (46.0 + inset)).min(sx * (74.0 - inset)),
+                    (sy * (44.0 + inset)).min(sy * (68.0 - inset)),
+                    z0,
+                ),
+                (
+                    (sx * (46.0 + inset)).max(sx * (74.0 - inset)),
+                    (sy * (44.0 + inset)).max(sy * (68.0 - inset)),
+                    z1,
+                ),
+            ));
+        }
+    }
+
+    let mut out =
+        String::from("// Junction, Facet Monument: four axes, none of them interrupted.\n");
+    out.push_str(GENERATED_NOTE);
+    out.push_str(&worldspawn(&brushes));
+    out.push_str(
+        &Meta::cell(
+            "authored/hall_junction_4way_monument",
+            "hall_junction_4way",
             0,
             1,
             20,
@@ -3264,6 +3478,9 @@ pub fn builders() -> Vec<Builder> {
         ("hall_gallery_monument", hall_gallery_monument),
         ("hall_seam_monument", hall_seam_monument),
         ("hall_junction_3way_monument", hall_junction_3way_monument),
+        ("hall_rib_turn_monument", hall_rib_turn_monument),
+        ("hall_rib_pair_monument", hall_rib_pair_monument),
+        ("hall_junction_4way_monument", hall_junction_4way_monument),
         ("hall_turn_shoji", hall_turn_shoji),
         ("hall_pocket_overlit_b", hall_pocket_overlit_b),
         ("hall_landing_wellshaft", hall_landing_wellshaft),
