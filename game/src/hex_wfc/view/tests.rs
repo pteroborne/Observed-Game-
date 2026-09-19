@@ -362,6 +362,70 @@ fn cell_entity_count_falls_with_merged_hull_meshes() {
     );
 }
 
+type ChildSnapshot = (
+    Option<Handle<Mesh>>,
+    Option<Handle<StandardMaterial>>,
+    Transform,
+    Option<super::spectate::Cutaway>,
+    Name,
+);
+
+fn snapshot_children(world: &mut World, parent: Entity) -> Vec<ChildSnapshot> {
+    let mut query = world.query::<(
+        Entity,
+        &ChildOf,
+        Option<&Mesh3d>,
+        Option<&MeshMaterial3d<StandardMaterial>>,
+        &Transform,
+        Option<&super::spectate::Cutaway>,
+        &Name,
+    )>();
+    query
+        .iter(world)
+        .filter(|(_, child_of, ..)| child_of.parent() == parent)
+        .map(|(_, _, mesh, mat, trans, cut, name)| {
+            (
+                mesh.map(|m| m.0.clone()),
+                mat.map(|m| m.0.clone()),
+                *trans,
+                cut.copied(),
+                name.clone(),
+            )
+        })
+        .collect()
+}
+
+fn assert_children_match(expected: &[ChildSnapshot], actual: &[ChildSnapshot], context: &str) {
+    assert_eq!(
+        expected.len(),
+        actual.len(),
+        "child count mismatch in {context}"
+    );
+    for (i, (exp_mesh, exp_mat, exp_trans, exp_cut, exp_name)) in expected.iter().enumerate() {
+        let (act_mesh, act_mat, act_trans, act_cut, act_name) = &actual[i];
+        assert_eq!(
+            exp_mesh, act_mesh,
+            "rebuilt mesh handle must match cached mesh handle at index {i} in {context}"
+        );
+        assert_eq!(
+            exp_mat, act_mat,
+            "rebuilt material handle must match at index {i} in {context}"
+        );
+        assert_eq!(
+            exp_trans.translation, act_trans.translation,
+            "rebuilt transform must match at index {i} in {context}"
+        );
+        assert_eq!(
+            exp_cut, act_cut,
+            "rebuilt cutaway must match at index {i} in {context}"
+        );
+        assert_eq!(
+            exp_name, act_name,
+            "rebuilt name must match at index {i} in {context}"
+        );
+    }
+}
+
 #[test]
 fn despawned_cell_rebuilds_identically_when_re_entered() {
     let runtime = test_runtime();
@@ -378,9 +442,9 @@ fn despawned_cell_rebuilds_identically_when_re_entered() {
         .expect("must have at least one cell in catalog");
 
     let requested = BTreeSet::from([coord]);
+    let mut queue = bevy::ecs::world::CommandQueue::default();
 
     // First spawn:
-    let mut queue = bevy::ecs::world::CommandQueue::default();
     let mut commands = Commands::new(&mut queue, &world);
     let spawned1 = shell::spawn_cells(
         &mut commands,
@@ -393,47 +457,19 @@ fn despawned_cell_rebuilds_identically_when_re_entered() {
     queue.apply(&mut world);
 
     let first_entity = spawned1[0].entity;
-    let first_count = spawned1[0].child_pieces;
-
-    // Collect child entities state:
-    let mut query = world.query::<(
-        Entity,
-        &ChildOf,
-        Option<&Mesh3d>,
-        Option<&MeshMaterial3d<StandardMaterial>>,
-        &Transform,
-        Option<&super::spectate::Cutaway>,
-        &Name,
-    )>();
-    let first_children: Vec<_> = query
-        .iter(&world)
-        .filter(|(_, child_of, ..)| child_of.parent() == first_entity)
-        .map(|(_, _, mesh, mat, trans, cut, name)| {
-            (
-                mesh.map(|m| m.0.clone()),
-                mat.map(|m| m.0.clone()),
-                *trans,
-                cut.copied(),
-                name.clone(),
-            )
-        })
-        .collect();
-
-    assert_eq!(first_children.len(), first_count);
+    let first_children = snapshot_children(&mut world, first_entity);
+    assert_eq!(first_children.len(), spawned1[0].child_pieces);
 
     // Despawn the cell:
     world.entity_mut(first_entity).despawn();
 
     // Verify all children were despawned with the parent:
     let mut child_query = world.query::<&ChildOf>();
-    let surviving_children = child_query
+    let surviving = child_query
         .iter(&world)
         .filter(|child_of| child_of.parent() == first_entity)
         .count();
-    assert_eq!(
-        surviving_children, 0,
-        "all child entities must be despawned"
-    );
+    assert_eq!(surviving, 0, "all child entities must be despawned");
 
     // Second spawn (cell re-entered):
     let mut commands = Commands::new(&mut queue, &world);
@@ -448,43 +484,88 @@ fn despawned_cell_rebuilds_identically_when_re_entered() {
     queue.apply(&mut world);
 
     let second_entity = spawned2[0].entity;
-    let second_count = spawned2[0].child_pieces;
+    assert_eq!(spawned1[0].child_pieces, spawned2[0].child_pieces);
 
-    assert_eq!(
-        first_count, second_count,
-        "child piece count must match across rebuilds"
+    let second_children = snapshot_children(&mut world, second_entity);
+    assert_children_match(&first_children, &second_children, "re-entered cell");
+}
+
+#[test]
+fn cell_rebuilds_identically_across_repeated_streaming_churn_cycles() {
+    let runtime = test_runtime();
+    let catalog = shell::HexGeometryCatalog::build(&runtime);
+    let mut world = World::default();
+    let mut meshes = Assets::<Mesh>::default();
+    let mut materials = Assets::<StandardMaterial>::default();
+    let mut assets = HexWfcVisualAssets::for_test(&mut materials);
+
+    let coord = *catalog
+        .cells
+        .keys()
+        .next()
+        .expect("must have at least one cell in catalog");
+
+    let requested = BTreeSet::from([coord]);
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+
+    // Baseline snapshot from visit 0:
+    let mut commands = Commands::new(&mut queue, &world);
+    let initial_spawn = shell::spawn_cells(
+        &mut commands,
+        &mut assets,
+        &mut meshes,
+        &runtime,
+        &catalog,
+        &requested,
     );
+    queue.apply(&mut world);
+    let initial_entity = initial_spawn[0].entity;
+    let initial_count = initial_spawn[0].child_pieces;
+    let expected_children = snapshot_children(&mut world, initial_entity);
+    assert_eq!(expected_children.len(), initial_count);
 
-    let second_children: Vec<_> = query
-        .iter(&world)
-        .filter(|(_, child_of, ..)| child_of.parent() == second_entity)
-        .map(|(_, _, mesh, mat, trans, cut, name)| {
-            (
-                mesh.map(|m| m.0.clone()),
-                mat.map(|m| m.0.clone()),
-                *trans,
-                cut.copied(),
-                name.clone(),
-            )
-        })
-        .collect();
+    // Despawn visit 0:
+    world.entity_mut(initial_entity).despawn();
 
-    assert_eq!(first_children.len(), second_children.len());
-    for (i, (mesh1, mat1, trans1, cut1, name1)) in first_children.iter().enumerate() {
-        let (mesh2, mat2, trans2, cut2, name2) = &second_children[i];
-        assert_eq!(
-            mesh1, mesh2,
-            "rebuilt mesh handle must match cached mesh handle at index {i}"
+    // Repeated streaming churn: player repeatedly leaves and returns across 5 cycles.
+    // Proves that rebuilds on the 3rd, 4th, and 5th visit never drift, corrupt handles,
+    // re-allocate redundant meshes, or leak orphan entities.
+    let mut last_entity = initial_entity;
+    for cycle in 1..=5 {
+        let mut child_query = world.query::<&ChildOf>();
+        let orphans = child_query
+            .iter(&world)
+            .filter(|child_of| child_of.parent() == last_entity)
+            .count();
+        assert_eq!(orphans, 0, "no orphans before cycle {cycle}");
+
+        // Player returns -> spawn cell:
+        let mut commands = Commands::new(&mut queue, &world);
+        let spawned = shell::spawn_cells(
+            &mut commands,
+            &mut assets,
+            &mut meshes,
+            &runtime,
+            &catalog,
+            &requested,
         );
+        queue.apply(&mut world);
+
+        let entity = spawned[0].entity;
         assert_eq!(
-            mat1, mat2,
-            "rebuilt material handle must match at index {i}"
+            spawned[0].child_pieces, initial_count,
+            "child piece count in cycle {cycle} must match initial"
         );
-        assert_eq!(
-            trans1.translation, trans2.translation,
-            "rebuilt transform must match at index {i}"
+
+        let cycle_children = snapshot_children(&mut world, entity);
+        assert_children_match(
+            &expected_children,
+            &cycle_children,
+            &format!("cycle {cycle}"),
         );
-        assert_eq!(cut1, cut2, "rebuilt cutaway must match at index {i}");
-        assert_eq!(name1, name2, "rebuilt name must match at index {i}");
+
+        // Player leaves -> despawn cell:
+        world.entity_mut(entity).despawn();
+        last_entity = entity;
     }
 }
