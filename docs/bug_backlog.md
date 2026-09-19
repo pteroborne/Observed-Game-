@@ -617,7 +617,7 @@ a time or thread dependence, or a seed drawn from something ambient.
 
 ### 42. The survivable fall cannot happen in `architect_lab`, so corruption is the only fall
 
-**Found 2026-09-18 by reading the playtest numbers. Resolved 2026-09-19 (Deep Stack investigation).**
+**Found 2026-09-18 by reading the playtest numbers. Investigated and mechanics implemented 2026-09-19. Status: OPEN.**
 Across every bot run of every mode — 46,680 ticks before the reachability fixes and three full
 modes after — **fall landings were 0 and always had been.** One corruption fired. The design
 intent is the exact inverse: *"An ordinary fall lands on lower surviving structure when geometry
@@ -627,7 +627,7 @@ permits. Only a fall through the whole surviving stack into true void causes cor
 too shallow (Pocket = 1 floor, QuickClimb/FullAscent = 2 floors) and that adding a deeper mode
 would let falling Observers land safely on lower floors.
 
-**The Real Diagnosis (Deep Stack Findings):**
+**Baseline Findings (Pre-Fix: 40 Seeds):**
 `ArchitectMode::DeepStack` introduced a 5-floor facility (8×6×5, 240 cells, levels 0 to 4).
 Running multi-seed instrumentation across 40 seeds (10 seeds each across Pocket, QuickClimb,
 FullAscent, and DeepStack; ~20,000 beats total) revealed:
@@ -641,18 +641,35 @@ FullAscent, and DeepStack; ~20,000 beats total) revealed:
 Facility depth was **never the blocker**. Falls were **unreachable by construction**:
 1. `CommandRefusal::Occupied` (`sim.rs:398`) forbids direct card placement on occupied cells.
 2. `retraction_protected(&self, cell: HexCoord)` (`sim/stability.rs:51`) unconditionally
-   protects cells where `self.occupied().contains(&cell)`.
-3. Thus, `next_retraction()` strictly excludes any cell an actor occupies. Neither direct
+   protected cells where `self.occupied().contains(&cell)`.
+3. Thus, `next_retraction()` strictly excluded any cell an actor occupies. Neither direct
    Architect play nor scheduled retractions could ever remove the floor from under an actor.
 
-**Smallest Honest Fix Proposed:**
-- Retain `CommandRefusal::Occupied` (it is load-bearing; the Architect must never directly delete an actor).
-- Remove `self.occupied().contains(&cell)` from `retraction_protected`.
-- Contradictions selected for retraction telegraph for 180 ticks (3 beats) with visible hazard halos
-  and countdowns. Observers receive advance warning to `evade immediate danger`.
-- If an actor is trapped, cornered, or fails to evacuate within 180 ticks, the floor retracts beneath
-  them, dropping them to lower surviving structure or into the void. Pinned by unit tests in
-  `sim::tests::fall_reachability_pinned_findings`.
+**Implemented Mechanics:**
+- Retained `CommandRefusal::Occupied` (load-bearing refusal).
+- Removed `self.occupied().contains(&cell)` from `retraction_protected`. Contradictions with an
+  actor standing on them are `condemned` with a 180-tick (3-beat) grace window, accompanied by a
+  hazard amber halo and visible countdown under the Legibility Contract.
+- Wired `condemned` into the Observer behavior tree (`evade immediate danger` and `safest_exit`).
+- Expanded `find_lower_surviving_structure` to search the 1-step lateral neighborhood on lower
+  floors so falling actors tumble onto surviving floor edges rather than dropping into void.
+
+**Post-Implementation Instrumentation (40 Seeds Measured):**
+Re-running the 40-seed instrumentation suite across all 4 modes yielded:
+- **1,722** total retraction commits (Pocket: 0, QuickClimb: 174, FullAscent: 423, DeepStack: 1,125).
+- **0 (0.0%)** retractions committed on an occupied cell.
+- **0 (0.0%)** retractions committed on an observed cell.
+- **1,288** actor beats on raw candidate cells.
+- **40** times an Observer chose `evade immediate danger` when on a contradiction tile.
+- **1** natural fall landing (FullAscent: landed safely on lower surviving structure; 0 corruptions).
+- **0** corruptions.
+
+**Why #42 Remains Open:**
+The floor can go now, and nobody is ever standing on it when it does. With `CONDEMNED_GRACE_TICKS = 180`
+(3 beats) and bot evasion wired into `evade immediate danger`, bots escape the window 100% of the
+time in open terrain. The mechanic shifted from *"unreachable because the floor cannot go"* to
+*"unreachable because nobody is ever caught by it"*. Real falls in bot play now require tuning
+`CONDEMNED_GRACE_TICKS` or cornering actors with Guardian patrols or locked doors.
 
 
 ### 43. Loyal victory turned Pocket into a three-beat walkover

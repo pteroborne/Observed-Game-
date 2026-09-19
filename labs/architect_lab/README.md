@@ -133,7 +133,12 @@ To determine whether falls were **rare by design** or **unreachable by construct
 we instrumented multi-seed simulation across 40 seeds (10 seeds each across Pocket,
 QuickClimb, FullAscent, and DeepStack):
 
-| Metric | Measured Total across 40 Seeds |
+### Baseline Findings (Pre-Fix: 40 Seeds)
+
+Before the retraction fix, multi-seed simulation across 40 seeds (10 seeds each across Pocket,
+QuickClimb, FullAscent, and DeepStack) established the baseline:
+
+| Baseline Metric | Measured Total across 40 Seeds |
 | :--- | :--- |
 | Retractions committed | 1,087 |
 | Retractions on occupied cells | **0 (0.0%)** |
@@ -143,34 +148,45 @@ QuickClimb, FullAscent, and DeepStack):
 | Natural fall landings | 1 (blind prison exit step) |
 | Corruptions | 0 |
 
-### The Diagnosis: Unreachable by Construction
+This proved falls were **unreachable by construction**: `retraction_protected(&self, cell)`
+unconditionally checked `self.occupied().contains(&cell)`.
 
-The empirical data proved that survivable falls were **unreachable by construction**
-under the original rules:
-1. `sim::stability::retraction_protected(&self, cell: HexCoord)` explicitly protected
-   `self.occupied().contains(&cell)`.
-2. Any cell containing an actor was unconditionally filtered out by `next_retraction()`.
-3. Simultaneously, direct card plays onto occupied cells are rejected with
-   `CommandRefusal::Occupied` (`sim.rs:398`).
-4. Consequently, neither direct Architect actions nor autonomous retractions could ever
-   remove the floor from beneath an actor's feet during ordinary facility play.
+### The Implemented Rule & Evasion Mechanics
 
-## The Smallest Honest Change Proposal
+1. **Retain `CommandRefusal::Occupied`**: Direct card plays onto actors remain strictly refused.
+2. **Remove `occupied()` from `retraction_protected`**: When a contradiction tile has an actor
+   standing on it, it becomes `condemned` with a 180-tick (3-beat) grace window.
+3. **Behavior Tree Evasion**: `condemned` is wired into the Observer tree's `evade immediate danger`
+   priority and filtered from `safest_exit`, making evacuation an active bot choice.
+4. **1-Step Lateral Neighborhood Landing**: `find_lower_surviving_structure` checks the direct
+   column first, then the 1-step lateral neighborhood on lower floors, allowing actors to tumble onto
+   surviving floor edges.
 
-To make falls reachable without compromising game balance or the Legibility Contract,
-we propose the following minimal, honest rule refinement:
+### Post-Implementation Instrumentation (40 Seeds Measured)
 
-- **Do NOT remove `CommandRefusal::Occupied`**: This refusal is load-bearing. An Architect
-  must never be permitted to drop a card directly onto an actor to delete them.
-- **Remove `self.occupied().contains(&cell)` from `retraction_protected`**: When an
-  unmatched connection creates a contradiction adjacent to or beneath an actor, the tile
-  begins telegraphing for 180 ticks (3 beats) with visible/audible hazard warning.
-- **Why this does not break the Occupied rule**: The Architect does not target the actor
-  directly. The actor receives 3 full behavior-tree beats (180 ticks) of advance warning.
-  Under the `evade immediate danger` tree priority, the actor has ample opportunity to
-  step off the compromised tile. Only if the actor is trapped, cornered, or chooses not
-  to evade will the scheduled retraction commit, collapsing the floor beneath them and
-  invoking `resolve_falls()`.
+Re-running the 40-seed instrumentation suite (`test_fall_reachability_across_many_seeds`) with
+all four modes resolving cleanly yields:
+
+| Post-Fix Metric | Measured Total across 40 Seeds |
+| :--- | :--- |
+| Retractions committed | **1,722** (Pocket: 0, QuickClimb: 174, FullAscent: 423, DeepStack: 1,125) |
+| Retractions on occupied cells | **0 (0.0%)** |
+| Retractions on observed cells | **0 (0.0%)** |
+| Actor beats on raw candidate cells | 1,288 beats |
+| Actor beats on any contradiction | 3,059 beats |
+| Intents chosen on raw candidate | `evade immediate danger`: **40**<br>`watch another approach`: 1,247<br>`restore floor power`: 1 |
+| Natural fall landings | **1** (FullAscent: landed safely on lower surviving structure) |
+| Corruptions | **0** |
+| Match outcomes | All 4 modes resolve (FullAscent 90–261 beats, DeepStack 137–855 beats) |
+
+### Status of Backlog #42: Open
+
+Backlog item #42 remains **OPEN**. While the floor can now collapse under an actor and fall landings
+successfully resolve without corrupting, the 180-tick (3-beat) warning dial is generous enough that
+a bot with an evasion priority escapes 100% of the time in open terrain (`evade immediate danger`
+fired 40 times, with 0 occupied retractions). The mechanic has shifted from *"unreachable because
+the floor cannot go"* to *"unreachable because nobody is ever caught by it"*. Real falls now require
+tuning `CONDEMNED_GRACE_TICKS` or cornering actors with Guardian patrols or locked doors.
 
 ## 5-Floor Legibility Contract & Debug Overlay
 
