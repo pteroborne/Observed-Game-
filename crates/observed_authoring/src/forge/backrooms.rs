@@ -81,10 +81,18 @@ pub fn lower_source(source: &str) -> Option<String> {
         let blocked = ["back_baffle", "back_cut", "back_recess"]
             .iter()
             .any(|name| id.ends_with(name));
+        // A curiosity keeps its rarity in the low edition too.
+        let curiosity = id.ends_with("back_waiting");
         set(
             &mut map.entities[meta],
             "weight",
-            if blocked { "9" } else { "3" },
+            if curiosity {
+                "1"
+            } else if blocked {
+                "9"
+            } else {
+                "3"
+            },
         );
     }
     if !exceptional && already_low {

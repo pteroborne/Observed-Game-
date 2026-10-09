@@ -408,18 +408,22 @@ fn production_catalog_selection_is_pinned_for_spectator_seeds() {
     // the alphabet grew and its weights were rescaled. Across twelve unprofiled solves
     // the climbs hold their share and the facility builds 8% more cells
     // (`variants::CLIMB_WEIGHT`); these two seeds swing either way.
+    //
+    // The Backrooms waiting room (a rare four-way junction curiosity, 2026-10-09) moved
+    // both selection digests and nothing else: the same cells and climbs, a different
+    // draw among the four-way junctions. The same in two independent runs.
     let cases = [
         (
             1u64,
             214usize,
-            0x760056a7796e6f2eu64,
+            0x988a_f225_7c35_e47cu64,
             16usize,
             0x54d0_19f6_675f_588fu64,
         ),
         (
             10_000_031u64,
             198usize,
-            0x72af8346308818d2u64,
+            0xaeb8_2641_39bf_f89au64,
             44usize,
             0x7982_3861_5738_0d56u64,
         ),
@@ -2234,4 +2238,47 @@ fn playtest_ceiling_overlaps_near_spawn() {
             pb.tile.as_ref().map(|t| t.variant),
         );
     }
+}
+
+/// Evidence for the Backrooms waiting room (`forge::back::waiting`): how many matches,
+/// out of the 24 survey seeds, contain one, and how many each. A curiosity should be
+/// come across, not expected. Prints, asserts nothing.
+#[test]
+#[ignore = "solves 24 production facilities; prints how often the curiosity appears"]
+fn how_often_the_waiting_room_appears() {
+    use crate::hex_wfc::{HexMatchConfig, HexWfcMatch};
+    let content = std::sync::Arc::new(crate::hex_wfc::HexMatchContent::from_runtime_catalog(
+        crate::hex_wfc::test_catalog().clone(),
+    ));
+    let mut with = 0;
+    let mut counts = Vec::new();
+    for seed in 1u64..=24 {
+        let config = HexMatchConfig {
+            teams: 1,
+            members_per_team: 1,
+            guardian: true,
+            wfc: observed_facility::hex_wfc::HexWfcConfig::arc_default(),
+        };
+        let Ok(game) = HexWfcMatch::new_with_content(seed, config, content.clone()) else {
+            continue;
+        };
+        let cells: std::collections::BTreeSet<_> = game
+            .geometry
+            .pieces
+            .iter()
+            .filter(|piece| {
+                piece.tile.as_ref().is_some_and(|tile| {
+                    tile.archetype == "hall_junction_4way"
+                        && [172, 5172].contains(&(tile.variant / 6))
+                })
+            })
+            .map(|piece| piece.source_cell)
+            .collect();
+        with += usize::from(!cells.is_empty());
+        counts.push(cells.len());
+    }
+    eprintln!(
+        "waiting rooms per match {counts:?}; {with} of {} matches have one",
+        counts.len()
+    );
 }

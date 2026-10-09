@@ -1261,7 +1261,8 @@ mod tests {
         // Six Sky Last Promenade orientations complete the seven district wonders.
         // 58 low-clearance editions preserve the old connection vocabulary.
         // Forty reserved initial-hall sources add two mutable kits in Library/Lumen.
-        assert_eq!(built.catalog.modules.len(), 482);
+        // The Backrooms waiting room and its low edition, the first curiosity, make 484.
+        assert_eq!(built.catalog.modules.len(), 484);
         let registers = crate::tile_source::REGISTERS;
         for path in ignored {
             let text = std::fs::read_to_string(root.join(&path)).expect("retired source exists");

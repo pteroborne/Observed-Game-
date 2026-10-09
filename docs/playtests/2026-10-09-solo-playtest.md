@@ -78,9 +78,13 @@ keeps the ceiling defect.
      0.8 to 2.5 beats a second: under 3 Hz, for photosensitive players. No light is added,
      since up to eight minors may share a floor. [Before and after](../evidence/playtest_2026_10_09/minor-before-after.png),
      [the eye up close](../evidence/playtest_2026_10_09/minor-eye-close.png).
-6. **Wanting curiosities.** A lone "box" in the Backrooms read as interesting. Will wants
-   more in-tile variation that asks "why is this here?", like Severance's incidental
-   rooms. This belongs to the construction milestone in [the quality bar](../quality/aaa_bar.md).
+6. **Wanting curiosities: first one built.** A lone "box" in the Backrooms read as
+   interesting. Will wants more in-tile variation that asks "why is this here?", like
+   Severance's incidental rooms. He chose authored rooms with collision, in a
+   mundane-but-wrong tone. The first is [the Backrooms waiting room](../evidence/curiosities/README.md):
+   chairs facing a wall, a door with no handle on a wall with nothing behind it, a water
+   cooler and an empty coat stand. It turns up in 12 of 24 survey matches. More
+   districts are to follow.
 7. **View distance resolved.** Questions about what should be visible at a distance
    were answered by walking closer: the space really is open. The pop-in issue reads as
    fixed.

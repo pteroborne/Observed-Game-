@@ -5,6 +5,8 @@ use super::entities::{Meta, ceiling_fixture, deck_node, lateral_port, tile_cell,
 use super::geometry::{FLOOR_TOP, P2, band, boxed, corners, hex_slab, lerp, prism, wall};
 use super::{Builder, GENERATED_NOTE};
 
+mod waiting;
+
 const BASE: i32 = 170;
 const CEILING: f64 = 56.0;
 
@@ -14,7 +16,14 @@ enum Form {
     Baffle,
     Cut,
     Recess,
+    /// A curiosity: the grid junction furnished as a waiting room (`waiting`).
+    Waiting,
 }
+
+/// The weight an ordinary Third Light candidate is drawn with, and a curiosity's: rare
+/// enough to come across, not to expect.
+const WEIGHT: u32 = 3;
+const CURIOSITY_WEIGHT: u32 = 1;
 
 fn opened_floor() -> String {
     // Four convex pieces leave an exact 5 m square hole; a separate 1.5 m
@@ -115,8 +124,12 @@ fn cell(name: &str, archetype: &str, variant: i32, doors: &[usize], form: Form) 
             wall(face, 0.0, 80.0)
         });
     }
+    // The waiting room spends its hulls on furniture, and stands open without columns
+    // (the corpus's per-cell hull ratchet, `forge::tests`).
     let columns: &[(f64, f64)] = if matches!(form, Form::Cut) {
         &[(0.0, -80.0), (0.0, 80.0)]
+    } else if matches!(form, Form::Waiting) {
+        &[]
     } else {
         &[(-32.0, -32.0), (-32.0, 32.0), (32.0, -32.0), (32.0, 32.0)]
     };
@@ -138,6 +151,9 @@ fn cell(name: &str, archetype: &str, variant: i32, doors: &[usize], form: Form) 
     if matches!(form, Form::Baffle) {
         brushes.push_str(&boxed((16.0, -48.0, FLOOR_TOP), (24.0, 48.0, CEILING)));
     }
+    if matches!(form, Form::Waiting) {
+        brushes.push_str(&waiting::furniture());
+    }
     if matches!(form, Form::Recess) {
         for x in [-16.0, 16.0] {
             brushes.push_str(&boxed((x - 2.0, 94.0, FLOOR_TOP), (x + 2.0, 100.0, 48.0)));
@@ -156,10 +172,20 @@ fn cell(name: &str, archetype: &str, variant: i32, doors: &[usize], form: Form) 
     let mut out = format!("// The Third Light: {name}.\n{GENERATED_NOTE}");
     out.push_str(&worldspawn(&brushes));
     out.push_str(
-        &Meta::cell(&format!("authored/{name}"), archetype, variant, 1, 3)
-            .with_register("liminal_grid")
-            .with_register_scope("liminal_grid")
-            .emit(),
+        &Meta::cell(
+            &format!("authored/{name}"),
+            archetype,
+            variant,
+            1,
+            if matches!(form, Form::Waiting) {
+                CURIOSITY_WEIGHT
+            } else {
+                WEIGHT
+            },
+        )
+        .with_register("liminal_grid")
+        .with_register_scope("liminal_grid")
+        .emit(),
     );
     out.push_str(&tile_cell(
         0,
@@ -184,7 +210,11 @@ fn cell(name: &str, archetype: &str, variant: i32, doors: &[usize], form: Form) 
     }
     // A perimeter route works for all door pairs around the columns, baffle
     // and maintenance hole. It also leaves the narrow centre crossing optional.
-    for index in 0..13u16 {
+    // The waiting room's runs along its doors only, clear of the furniture.
+    if matches!(form, Form::Waiting) {
+        out.push_str(&waiting::route());
+    }
+    for index in (0..13u16).filter(|_| !matches!(form, Form::Waiting)) {
         let face = usize::from(index / 2) % 6;
         let a = corners()[face];
         let b = corners()[(face + 1) % 6];
@@ -257,6 +287,15 @@ pub fn recess() -> String {
         Form::Recess,
     )
 }
+pub fn waiting_room() -> String {
+    cell(
+        "back_waiting",
+        "hall_junction_4way",
+        BASE + 2,
+        &[0, 1, 2, 3],
+        Form::Waiting,
+    )
+}
 pub fn builders() -> Vec<Builder> {
     vec![
         ("back_grid", grid),
@@ -265,6 +304,7 @@ pub fn builders() -> Vec<Builder> {
         ("back_corner", corner),
         ("back_edge", edge),
         ("back_recess", recess),
+        ("back_waiting", waiting_room),
     ]
 }
 
