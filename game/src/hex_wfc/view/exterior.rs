@@ -253,6 +253,8 @@ struct SkinEntities {
 #[derive(Resource, Default)]
 pub(in crate::hex_wfc) struct ExteriorSkin {
     cells: BTreeMap<HexCoord, SkinEntities>,
+    /// Cells whose skin a relayout has made stale, rebuilt a budget at a time.
+    pending: BTreeSet<HexCoord>,
 }
 
 #[derive(Component)]
@@ -368,51 +370,98 @@ pub(super) fn spawn_all(
                 .map(|entities| (placement.coord, entities))
         })
         .collect();
-    ExteriorSkin { cells }
+    ExteriorSkin {
+        cells,
+        pending: BTreeSet::new(),
+    }
 }
 
+/// How long one frame may spend rebuilding exterior skins after a relayout. A wide
+/// rewrite touches dozens of cells and their neighbours; rebuilt at once they cost up to
+/// 17 ms on the commit frame (`docs/evidence/rewrite_hitch_2026_10_09`). Spread over the
+/// following frames, the far silhouette lags by a few frames instead. Near cells are
+/// drawn by their detailed geometry, which hides their skin (`sync_visibility`), so the
+/// lag shows only at distance.
+const REBUILD_BUDGET: std::time::Duration = std::time::Duration::from_millis(2);
+
 /// A relayout changed some cells; their skins, and their neighbours', follow. Runs
-/// before [`super::sync_changed_geometry`] takes the pending set.
+/// before [`super::sync_changed_geometry`] takes the pending set, queues what changed,
+/// and rebuilds the queue within [`REBUILD_BUDGET`] a frame. Each old skin stays until
+/// its replacement is spawned in the same frame, so a queued cell never shows a hole.
+/// Captures that need deterministic residency rebuild everything at once.
 pub(in crate::hex_wfc) fn rebuild_changed(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     runtime: Res<crate::hex_wfc::sim::HexWfcRuntime>,
     assets: Option<ResMut<HexWfcVisualAssets>>,
     skin: Option<ResMut<ExteriorSkin>>,
+    residency: Option<Res<super::HexPresentationResidency>>,
+    mut perf: Option<ResMut<crate::hex_wfc::perf::HexPerfMetrics>>,
 ) {
     let (Some(mut assets), Some(mut skin)) = (assets, skin) else {
         return;
     };
-    if runtime.pending_visual_cells.is_empty() {
-        return;
-    }
     let world = &runtime.match_state.facility;
     let grid = world.config.grid();
-    let touched: BTreeSet<HexCoord> = runtime
-        .pending_visual_cells
-        .iter()
-        .flat_map(|&cell| {
+    skin.pending
+        .extend(runtime.pending_visual_cells.iter().flat_map(|&cell| {
             std::iter::once(cell).chain(
                 HexFace::ALL
                     .into_iter()
                     .filter_map(move |face| grid.neighbor(cell, face)),
             )
-        })
-        .collect();
-    for at in touched {
-        if let Some(old) = skin.cells.remove(&at) {
-            for entity in [old.shell, old.keel].into_iter().flatten() {
-                commands.entity(entity).despawn();
-            }
-        }
-        if let Some(entities) = spawn_cell(
+        }));
+    if skin.pending.is_empty() {
+        return;
+    }
+    let budget = if residency.is_some_and(|residency| residency.capture_unbounded) {
+        None
+    } else {
+        Some(REBUILD_BUDGET)
+    };
+    let started = std::time::Instant::now();
+    let skin = &mut *skin;
+    drain_within(&mut skin.pending, started, budget, |at| {
+        let replacement = spawn_cell(
             &mut commands,
             &mut meshes,
             &mut assets,
             (world, &runtime.match_state.geometry),
             at,
-        ) {
-            skin.cells.insert(at, entities);
+        );
+        let old = match replacement {
+            Some(entities) => skin.cells.insert(at, entities),
+            None => skin.cells.remove(&at),
+        };
+        for entity in old
+            .into_iter()
+            .flat_map(|old| [old.shell, old.keel])
+            .flatten()
+        {
+            commands.entity(entity).despawn();
+        }
+    });
+    crate::hex_wfc::perf::record_view(
+        &mut perf,
+        crate::hex_wfc::perf::ViewTimingKind::ExteriorRebuild,
+        &runtime,
+        started.elapsed(),
+    );
+}
+
+/// Take cells from `pending` in order and hand each to `rebuild` until `budget` has
+/// passed since `started`. At least one cell is rebuilt per call, so the queue always
+/// drains; with no budget, all of them are.
+fn drain_within(
+    pending: &mut BTreeSet<HexCoord>,
+    started: std::time::Instant,
+    budget: Option<std::time::Duration>,
+    mut rebuild: impl FnMut(HexCoord),
+) {
+    while let Some(at) = pending.pop_first() {
+        rebuild(at);
+        if budget.is_some_and(|budget| started.elapsed() >= budget) {
+            break;
         }
     }
 }

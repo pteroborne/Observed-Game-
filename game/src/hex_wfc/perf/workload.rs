@@ -77,6 +77,7 @@ pub(in crate::hex_wfc) fn record_view(
         kind: match kind {
             ViewTimingKind::Startup => "startup",
             ViewTimingKind::MutationRebuild => "mutation_delta",
+            ViewTimingKind::ExteriorRebuild => "exterior_delta",
         },
         tick: runtime.match_state.tick,
         generation: runtime.match_state.facility.generation,

@@ -284,3 +284,31 @@ fn fallback_undersides_follow_detail_coverage_and_overview() {
         Visibility::Hidden
     );
 }
+
+#[test]
+fn a_spent_budget_still_rebuilds_one_cell_and_keeps_the_rest_queued() {
+    let mut pending: BTreeSet<HexCoord> = [at(1, 1, 0), at(2, 1, 0), at(3, 1, 0)].into();
+    let mut rebuilt = Vec::new();
+    let started = std::time::Instant::now();
+    super::drain_within(
+        &mut pending,
+        started,
+        Some(std::time::Duration::ZERO),
+        |cell| {
+            rebuilt.push(cell);
+        },
+    );
+    assert_eq!(rebuilt, vec![at(1, 1, 0)]);
+    assert_eq!(pending, [at(2, 1, 0), at(3, 1, 0)].into());
+}
+
+#[test]
+fn an_unbounded_rebuild_drains_every_queued_cell() {
+    let mut pending: BTreeSet<HexCoord> = [at(1, 1, 0), at(2, 1, 0), at(3, 1, 0)].into();
+    let mut rebuilt = Vec::new();
+    super::drain_within(&mut pending, std::time::Instant::now(), None, |cell| {
+        rebuilt.push(cell);
+    });
+    assert_eq!(rebuilt.len(), 3);
+    assert!(pending.is_empty());
+}

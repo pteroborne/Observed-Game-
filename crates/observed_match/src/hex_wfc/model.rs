@@ -460,13 +460,15 @@ pub struct HexWfcMatch {
     /// Route cost from spawn to exit, the denominator [`Self::lantern_proximity`]
     /// normalises against.
     ///
-    /// Derived, not authoritative: a pure function of `facility`, refreshed at the one
-    /// place the facility changes (`commit_mutation`). Cached because presentation calls
+    /// Derived, not authoritative: a pure function of `facility`, cleared wherever the
+    /// facility changes and computed on first use. Cached because presentation calls
     /// `lantern_proximity` every frame, per lantern, and this term is identical for all of
     /// them — recomputing a facility-wide A* per call was the cost that survived the
-    /// bounding pass. Excluded from [`HexMatchSnapshot`], which allowlists its fields, so
-    /// it cannot affect the digest.
-    pub(super) spawn_to_exit_cost: u32,
+    /// bounding pass. Lazy because the commit tick is the match's busiest, and this 2 ms
+    /// search has no reader in the simulation (`docs/evidence/rewrite_hitch_2026_10_09`).
+    /// Excluded from [`HexMatchSnapshot`], which allowlists its fields, so it cannot
+    /// affect the digest.
+    pub(super) spawn_to_exit_cost: std::sync::OnceLock<u32>,
 }
 
 /// The two phases of one relayout cycle: an incremental solve, then a solved
@@ -662,7 +664,7 @@ impl HexWfcMatch {
             next_mutation_tick: mutation::scheduled_mutation_tick(seed, 0),
             directed: false,
             prison: None,
-            spawn_to_exit_cost: 1,
+            spawn_to_exit_cost: std::sync::OnceLock::new(),
         };
         if game.guardian_active {
             let mut major = game.guardian.clone();
@@ -842,14 +844,20 @@ impl HexWfcMatch {
         states
     }
 
-    /// Recompute [`Self::spawn_to_exit_cost`]. Called at construction and after every
+    /// Forget [`Self::spawn_to_exit_cost`]. Called at construction and after every
     /// committed relayout — the only two moments `facility` can change.
     pub(super) fn refresh_spawn_to_exit_cost(&mut self) {
-        let config = self.facility.config;
-        self.spawn_to_exit_cost = self
-            .facility
-            .route_between_cells(config.spawn(), config.exit())
-            .map_or(1, |route| route.cost_millis.max(1));
+        self.spawn_to_exit_cost = std::sync::OnceLock::new();
+    }
+
+    /// Route cost from spawn to exit over the current facility, at least 1.
+    pub(super) fn spawn_to_exit_cost(&self) -> u32 {
+        *self.spawn_to_exit_cost.get_or_init(|| {
+            let config = self.facility.config;
+            self.facility
+                .route_between_cells(config.spawn(), config.exit())
+                .map_or(1, |route| route.cost_millis.max(1))
+        })
     }
 
     #[must_use]
@@ -861,7 +869,7 @@ impl HexWfcMatch {
             return 0.0;
         };
         let exit = self.facility.config.exit();
-        let baseline = self.spawn_to_exit_cost;
+        let baseline = self.spawn_to_exit_cost();
         // Bounded at the baseline, where the formula saturates: `1 - remaining/baseline`
         // is <= 0 once `remaining` reaches it, and the clamp floors that at 0.0 — the same
         // value the `None` arm substitutes. A route priced at or past the baseline is

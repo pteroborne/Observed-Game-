@@ -19,10 +19,16 @@ mod snapshot;
 pub use requests::STALL_BEATS;
 pub use snapshot::{CellRead, GuardianRead, ObserverRead, SeatSnapshot};
 
-pub const ASCENT_INPUT_VERSION: u16 = 1;
+/// Version 2: bot Architects decide half a beat off the rules beat (`run_bot_architects`).
+pub const ASCENT_INPUT_VERSION: u16 = 2;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;
+/// Where in the beat team 0's bot Architect decides: half a beat from the rules' own beat,
+/// which runs the Rogue, every Observer bot, the economy and the Guardians. A decision
+/// that plays commits a rewrite on the same tick, so on the beat the two stacked into
+/// the match's slowest frame (`docs/evidence/rewrite_hitch_2026_10_09`).
+const BOT_BEAT_OFFSET_TICKS: u64 = 30;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
@@ -552,7 +558,8 @@ impl AscentSession {
             .seats
             .values()
             .any(|seat| seat.bot && seat.role == Role::Rogue);
-        // Once a beat each, on different ticks, so no one frame pays for two decisions.
+        // Once a beat each, on different ticks, so no one frame pays for two decisions,
+        // and none on the rules' beat itself (`BOT_BEAT_OFFSET_TICKS`).
         let beat = u64::from(super::sim::ACTOR_BEAT_TICKS);
         let phase = (self.sim.tick + 1) % beat;
         let teams: Vec<TeamId> = self
@@ -563,7 +570,7 @@ impl AscentSession {
                 Role::Architect(team) => Some(team),
                 _ => None,
             })
-            .filter(|team| u64::from(team.0) * BOT_STAGGER_TICKS % beat == phase)
+            .filter(|&team| bot_decision_phase(team) == phase)
             .collect();
         for team in teams {
             self.acknowledge_as_bot(team);
@@ -579,6 +586,13 @@ impl AscentSession {
             );
         }
     }
+}
+
+/// The phase of the beat, `(tick + 1) % ACTOR_BEAT_TICKS`, on which `team`'s bot
+/// Architect decides. Phase 0 is the tick the rules' own beat runs on.
+fn bot_decision_phase(team: TeamId) -> u64 {
+    let beat = u64::from(super::sim::ACTOR_BEAT_TICKS);
+    (u64::from(team.0) * BOT_STAGGER_TICKS + BOT_BEAT_OFFSET_TICKS) % beat
 }
 
 #[cfg(test)]

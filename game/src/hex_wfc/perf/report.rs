@@ -26,6 +26,12 @@ pub(super) struct CommitTiming {
     pub(super) phases: Vec<(&'static str, u64)>,
     pub(super) collider_cache_hits_misses: [u64; 2],
     pub(super) frame_microseconds: u64,
+    /// The main schedule's CPU time on the commit frame and the one after, the larger.
+    /// What `frame_microseconds` adds beyond it is render-world and presentation work.
+    pub(super) main_schedule_microseconds: u64,
+    /// Each Update/PostUpdate span on those two frames, the larger of the two, slowest
+    /// first: which presentation systems the commit costs (`systems::configure`).
+    pub(super) spans: Vec<(&'static str, u64)>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]

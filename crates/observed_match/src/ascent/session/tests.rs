@@ -965,3 +965,20 @@ fn a_previously_legal_preview_is_refused_when_observation_changes() {
     );
     assert_eq!(session.sim.world.placements[&target], before);
 }
+
+#[test]
+fn bot_architects_never_decide_on_the_rules_beat_or_on_each_others_tick() {
+    let phases: Vec<u64> = (0..16)
+        .map(|team| bot_decision_phase(TeamId(team)))
+        .collect();
+    assert!(
+        phases.iter().all(|&phase| phase != 0),
+        "a bot Architect decides on the rules' beat: {phases:?}"
+    );
+    let distinct: std::collections::BTreeSet<_> = phases.iter().collect();
+    assert_eq!(
+        distinct.len(),
+        phases.len(),
+        "two teams share a tick: {phases:?}"
+    );
+}

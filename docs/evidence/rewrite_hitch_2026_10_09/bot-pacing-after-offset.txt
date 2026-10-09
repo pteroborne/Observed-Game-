@@ -1,0 +1,40 @@
+1 body seed 1: LoyalVictory at 4.5 min (wall 3.6s)
+  body 0: travel 4.4 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4 L2@0.9 L3@1.4 L4@1.8 L5@3.1 L6@3.5 L7@4.4
+  architect 0: plays 7 ready 3.9 (longest 1.2) cooldown 0.6 min
+1 body seed 2: LoyalVictory at 4.2 min (wall 4.6s)
+  body 0: travel 4.2 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4 L2@1.4 L3@1.8 L4@2.2 L5@2.8 L6@3.2 L7@3.7
+  architect 0: plays 12 ready 3.2 (longest 0.8) cooldown 1.0 min
+1 body seed 3: LoyalVictory at 4.2 min (wall 3.3s)
+  body 0: travel 4.1 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@1.5 L2@1.9 L3@2.3 L4@2.8 L5@3.2 L6@3.6 L7@4.1
+  architect 0: plays 9 ready 3.4 (longest 1.4) cooldown 0.7 min
+1 body seed 4: RogueVictory at 0.5 min (wall 380.0ms)
+  body 0: travel 0.5 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 1 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4
+  architect 0: plays 2 ready 0.3 (longest 0.3) cooldown 0.1 min
+2 body seed 1: LoyalVictory at 4.5 min (wall 4.9s)
+  body 0: travel 4.5 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4 L2@0.9 L3@1.4 L4@1.8 L5@3.1 L6@3.5 L7@4.4
+  body 1: travel 4.5 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4 L2@0.9 L3@1.4 L4@1.8 L5@3.1 L6@3.6 L7@4.5
+  architect 0: plays 7 ready 4.0 (longest 1.2) cooldown 0.6 min
+2 body seed 2: LoyalVictory at 4.2 min (wall 5.7s)
+  body 0: travel 4.2 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4 L2@1.4 L3@1.8 L4@2.2 L5@2.8 L6@3.2 L7@3.7
+  body 1: travel 4.2 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4 L2@1.4 L3@1.8 L4@2.2 L5@2.8 L6@3.2 L7@3.7
+  architect 0: plays 12 ready 3.2 (longest 0.8) cooldown 1.0 min
+2 body seed 3: LoyalVictory at 4.5 min (wall 4.7s)
+  body 0: travel 4.5 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@1.5 L2@1.9 L3@2.3 L4@2.8 L5@3.2 L6@3.6 L7@4.1
+  body 1: travel 4.5 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 0 releases 0 recoveries [] min
+    floors L0@0.0 L1@1.5 L2@1.9 L3@2.7 L4@3.1 L5@3.5 L6@4.0 L7@4.4
+  architect 0: plays 7 ready 3.9 (longest 1.5) cooldown 0.6 min
+2 body seed 4: RogueVictory at 0.5 min (wall 490.3ms)
+  body 0: travel 0.5 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 1 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4
+  body 1: travel 0.5 still 0.0 (longest 0.0) below-best 0.0 prison 0.0 corrupted 0.0 finished 0.0 | catches 1 releases 0 recoveries [] min
+    floors L0@0.0 L1@0.4
+  architect 0: plays 2 ready 0.3 (longest 0.3) cooldown 0.1 min

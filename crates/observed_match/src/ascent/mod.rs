@@ -3,6 +3,7 @@
 pub mod economy;
 pub mod facility;
 pub mod falls;
+pub mod pacing;
 pub mod placement;
 pub mod prison;
 pub mod requisition;

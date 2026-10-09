@@ -371,3 +371,27 @@ the last 300 real frame times. It only reads the runtime, so it changes no simul
 digest or LAN identity. The [recheck checklist](../playtests/2026-10-09-recheck-checklist.md)
 turns the open trust, place-recognition, pacing and frame-feel gates into the session
 script. Neither closes a gate until a human session is recorded.
+
+### Match pacing ledger and rewrite hitch — 2026-10-09
+
+`observed_match::ascent::pacing::PacingLedger` sorts every Observer tick into travel,
+standing still, below its best floor, prison, corrupted or finished, with new-floor
+arrivals, catches, releases and recovery times. It also counts each Architect seat's
+ready and recharging ticks and its plays. The game keeps one beside every human Ascent
+match and writes `pacing-seed<N>-tick<T>.json` beside the playtest markers when the
+match ends. Each F8 marker includes the pacing so far. Spectated and captured matches
+write nothing. The ledger only reads, so it changes no simulation.
+
+The ignored `production_ascent_pacing` instrument plays production solo and
+two-Observer rosters with bots in every seat, driven as the game drives them. Bots reach
+the summit in 4.2–4.5 minutes, or lose to the first catch. This is a floor for the 20–30
+minute target, not a measurement of it. The human session supplies that.
+
+[The rewrite hitch record](../evidence/rewrite_hitch_2026_10_09/README.md) attributes
+the regular 28–51 ms Architect-rewrite frame and measures three fixes. Exterior
+silhouettes rebuild within 2 ms a frame. The lantern route cost is lazy and its guide
+refreshes a frame later. Bot Architects decide half a beat off the rules beat
+(`ASCENT_INPUT_VERSION` **2**). The rewrite-frame median falls from **40.1 to 29.4 ms**,
+the maximum from **50.9 to 40.7 ms**, and the commit-tick simulation from **16.7 to
+10.8 ms**. Desktop remains red: p95 is 19.0 ms in the final run, and the record explains
+why these runs do not settle p95.

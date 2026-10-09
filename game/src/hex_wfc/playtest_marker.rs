@@ -40,11 +40,39 @@ const NOTICE_SECONDS: f32 = 3.0;
 #[derive(Resource, Default)]
 pub(super) struct RecentFrames(VecDeque<u64>);
 
-/// One directory per game launch, created on the first marker.
+/// One directory per game launch, created on the first marker or match report.
 #[derive(Resource, Default)]
 pub(super) struct MarkerSession {
     directory: Option<PathBuf>,
     count: u16,
+}
+
+impl MarkerSession {
+    /// This launch's directory, created if it does not exist yet. `None`, with a warning,
+    /// when it cannot be created.
+    pub(super) fn directory(&mut self) -> Option<PathBuf> {
+        let directory = self
+            .directory
+            .get_or_insert_with(|| {
+                crate::settings::config_dir()
+                    .join("playtest_markers")
+                    .join(format!("session-{}", unix_now()))
+            })
+            .clone();
+        match std::fs::create_dir_all(&directory) {
+            Ok(()) => Some(directory),
+            Err(error) => {
+                warn!("playtest markers: create {}: {error}", directory.display());
+                None
+            }
+        }
+    }
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 #[derive(Component)]
@@ -72,6 +100,8 @@ pub(super) struct MarkerRecord {
     pub(super) camera: Option<MarkerCamera>,
     pub(super) majors: Vec<MarkerMajor>,
     pub(super) frames: MarkerFrames,
+    /// The match's pacing so far, for an Ascent match (`pacing`).
+    pub(super) pacing: Option<super::pacing::PacingReport>,
 }
 
 #[derive(Serialize)]
@@ -137,8 +167,11 @@ fn place_marker(
     mut commands: Commands,
     keyboard: Res<ButtonInput<KeyCode>>,
     runtime: Option<Res<HexWfcRuntime>>,
-    settings: Res<crate::settings::Settings>,
-    frames: Res<RecentFrames>,
+    (settings, frames, pacing): (
+        Res<crate::settings::Settings>,
+        Res<RecentFrames>,
+        Res<super::pacing::MatchPacing>,
+    ),
     camera: Query<&GlobalTransform, With<GameCam>>,
     mut session: ResMut<MarkerSession>,
 ) {
@@ -148,21 +181,10 @@ fn place_marker(
     let Some(runtime) = runtime else {
         return;
     };
-    let unix_seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    let directory = session
-        .directory
-        .get_or_insert_with(|| {
-            crate::settings::config_dir()
-                .join("playtest_markers")
-                .join(format!("session-{unix_seconds}"))
-        })
-        .clone();
-    if let Err(error) = std::fs::create_dir_all(&directory) {
-        warn!("playtest marker: create {}: {error}", directory.display());
+    let unix_seconds = unix_now();
+    let Some(directory) = session.directory() else {
         return;
-    }
+    };
     session.count = session.count.saturating_add(1);
     let mut record = marker_record(
         &runtime,
@@ -172,6 +194,9 @@ fn place_marker(
         camera.single().ok(),
     );
     record.presentation_preset = format!("{:?}", settings.presentation_preset);
+    if !pacing.ledger.bodies.is_empty() {
+        record.pacing = Some(super::pacing::report(&pacing));
+    }
     let stem = format!("marker-{:03}", record.marker);
     let json_path = directory.join(format!("{stem}.json"));
     let written = serde_json::to_string_pretty(&record)
@@ -292,6 +317,7 @@ pub(super) fn marker_record(
         }),
         majors: majors(game, in_facility),
         frames: frame_summary(frames),
+        pacing: None,
     }
 }
 
@@ -424,6 +450,7 @@ mod tests {
         world.insert_resource(crate::settings::Settings::default());
         world.init_resource::<RecentFrames>();
         world.init_resource::<MarkerSession>();
+        world.init_resource::<crate::hex_wfc::pacing::MatchPacing>();
         world
             .run_system_once(place_marker)
             .expect("marker system runs");

@@ -29,6 +29,7 @@ mod net;
 mod objective_models;
 mod observer;
 pub(crate) mod overlay;
+mod pacing;
 mod pad;
 mod perf;
 mod playtest_marker;
@@ -61,6 +62,7 @@ impl Plugin for HexWfcPlugin {
         ambience::configure(app);
         perf::configure(app);
         playtest_marker::configure(app);
+        pacing::configure(app);
         view::cistern::install(app);
         view::chargeworks::install(app);
         view::rain::install(app);
@@ -130,6 +132,7 @@ impl Plugin for HexWfcPlugin {
                     doors::capture::drive,
                     sensors::capture::drive,
                     sim::step_runtime,
+                    pacing::observe,
                     audio::sync,
                     kinetic::read_shots,
                     perf::end_fixed,

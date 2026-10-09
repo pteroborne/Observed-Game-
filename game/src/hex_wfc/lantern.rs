@@ -251,7 +251,14 @@ pub(super) fn sync_dynamic(
     mut lanterns: Query<(&LanternVisual, &mut Transform)>,
     mut core_lights: Query<(&mut LanternCoreLight, &mut PointLight)>,
     mut signal_cache: Local<BTreeMap<PlayerId, LanternSignalSample>>,
+    mut generation_seen: Local<Option<u32>>,
 ) {
+    // A relayout makes every guide stale at once, on the frame the simulation already
+    // spent committing it. Its route searches wait one frame: the glow lags a rewrite by
+    // a frame instead of stacking on the match's busiest one
+    // (`docs/evidence/rewrite_hitch_2026_10_09`).
+    let generation = runtime.match_state.facility.generation;
+    let rewritten_this_frame = generation_seen.replace(generation) != Some(generation);
     for (visual, mut transform) in &mut lanterns {
         match visual {
             LanternVisual::Held(player) => {
@@ -268,14 +275,13 @@ pub(super) fn sync_dynamic(
         let player = &runtime.match_state.players[&owner.owner];
         let inventory = runtime.match_state.lanterns.inventory(owner.owner);
         let seed = runtime.match_state.seed;
-        let generation = runtime.match_state.facility.generation;
         let guardian_cell = runtime.match_state.guardian.cell;
         let stale = signal_cache.get(&owner.owner).is_none_or(|sample| {
-            sample.seed != seed
-                || sample.generation != generation
+            let moved = sample.seed != seed
                 || sample.player_cell != player.cell
                 || sample.guardian_cell != guardian_cell
-                || sample.inventory != inventory
+                || sample.inventory != inventory;
+            moved || (sample.generation != generation && !rewritten_this_frame)
         });
         if stale {
             signal_cache.insert(

@@ -1266,9 +1266,9 @@ fn cached_spawn_to_exit_cost_survives_a_committed_relayout() {
     )
     .expect("fixture seed builds");
     assert_eq!(
-        game.spawn_to_exit_cost,
+        game.spawn_to_exit_cost(),
         fresh(&game),
-        "cache must be primed at construction"
+        "cache must match a fresh search at construction"
     );
 
     let mut generations = 0u32;
@@ -1293,7 +1293,7 @@ fn cached_spawn_to_exit_cost_survives_a_committed_relayout() {
             generations += 1;
         }
         assert_eq!(
-            game.spawn_to_exit_cost,
+            game.spawn_to_exit_cost(),
             fresh(&game),
             "cache went stale at tick {tick} (committed this tick: {committed})"
         );

@@ -121,10 +121,51 @@ pub(super) fn close_span(runtime: &HexWfcRuntime, metrics: &mut HexPerfMetrics, 
         && let Some(register) = current_register(runtime)
     {
         let elapsed = micros(now.duration_since(started));
+        if let Some((index, _)) = metrics.pending_commit_frame
+            && let Some(commit) = metrics.commits.get_mut(index)
+        {
+            match commit
+                .spans
+                .iter_mut()
+                .find(|(label, _)| *label == previous)
+            {
+                Some(span) => span.1 = span.1.max(elapsed),
+                None => commit.spans.push((previous, elapsed)),
+            }
+        }
         metrics
             .phase_by_register
             .entry((register, previous))
             .or_default()
             .push(elapsed);
+    }
+}
+
+/// A commit's frame and the one after it: the larger wall time is the commit's, and its
+/// spans are sorted slowest first once both have been seen.
+pub(super) fn resolve_commit_frame(metrics: &mut HexPerfMetrics, frame_microseconds: u64) {
+    let Some((index, armed)) = metrics.pending_commit_frame else {
+        return;
+    };
+    if armed {
+        if let Some(commit) = metrics.commits.get_mut(index) {
+            commit.frame_microseconds = commit.frame_microseconds.max(frame_microseconds);
+            commit
+                .spans
+                .sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        }
+        metrics.pending_commit_frame = None;
+    } else {
+        metrics.commits[index].frame_microseconds = frame_microseconds;
+        metrics.pending_commit_frame = Some((index, true));
+    }
+}
+
+/// The main schedule's CPU time on a commit's frames, the larger of the two.
+pub(super) fn note_commit_main_schedule(metrics: &mut HexPerfMetrics, elapsed: u64) {
+    if let Some((index, _)) = metrics.pending_commit_frame
+        && let Some(commit) = metrics.commits.get_mut(index)
+    {
+        commit.main_schedule_microseconds = commit.main_schedule_microseconds.max(elapsed);
     }
 }

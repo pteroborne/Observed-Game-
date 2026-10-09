@@ -57,6 +57,7 @@ const ARC_GATE_WARMUP_TICK: u64 = 120;
 pub(super) enum ViewTimingKind {
     Startup,
     MutationRebuild,
+    ExteriorRebuild,
 }
 
 #[derive(Resource)]
@@ -322,6 +323,8 @@ pub(super) fn end_fixed(
             phases: runtime.match_state.mutation_phases().to_vec(),
             collider_cache_hits_misses: runtime.match_state.collider_cache_counts(),
             frame_microseconds: 0,
+            main_schedule_microseconds: 0,
+            spans: Vec::new(),
         });
         metrics.pending_commit_frame = Some((index, false));
     }
@@ -382,6 +385,7 @@ fn end_main_schedule(runtime: Res<HexWfcRuntime>, mut metrics: ResMut<HexPerfMet
         return;
     };
     let elapsed = micros(now.duration_since(started));
+    systems::note_commit_main_schedule(&mut metrics, elapsed);
     if let Some(register) = current_register(&runtime) {
         metrics
             .main_schedule_by_register
@@ -439,17 +443,7 @@ fn sample_frame_and_capture(
             metrics.frame_streaming_steady.push(frame_microseconds);
         }
     }
-    if let Some((index, armed)) = metrics.pending_commit_frame {
-        if armed {
-            if let Some(commit) = metrics.commits.get_mut(index) {
-                commit.frame_microseconds = commit.frame_microseconds.max(frame_microseconds);
-            }
-            metrics.pending_commit_frame = None;
-        } else {
-            metrics.commits[index].frame_microseconds = frame_microseconds;
-            metrics.pending_commit_frame = Some((index, true));
-        }
-    }
+    systems::resolve_commit_frame(&mut metrics, frame_microseconds);
 
     workload::startup_shots(&mut metrics, &mut commands);
 

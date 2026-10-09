@@ -474,6 +474,12 @@ impl AscentMatch {
         self.ascent.session()
     }
 
+    /// The Ascent rules riding beside the first-person match.
+    #[must_use]
+    pub const fn ascent(&self) -> &AscentRules {
+        &self.ascent
+    }
+
     /// The rules, which a card preview inspects without advancing time.
     #[must_use]
     pub const fn rules(&self) -> &ArchitectLab {

@@ -88,7 +88,10 @@ fn the_bot_rogue_plays_only_against_a_detected_observer() {
             .traces
             .get("Architect")
             .and_then(|trace| trace.selected);
-        if game.rules().command_log.len() > before
+        // The Rogue decides only on the rules' beat; a loyal bot Architect plays half a
+        // beat away, under a Rogue trace left over from the last beat.
+        if tick.is_multiple_of(u64::from(crate::ascent::sim::ACTOR_BEAT_TICKS))
+            && game.rules().command_log.len() > before
             && matches!(selected, Some("close the hunt" | "undermine"))
         {
             rogue_plays += 1;
