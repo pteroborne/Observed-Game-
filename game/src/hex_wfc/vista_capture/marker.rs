@@ -9,15 +9,34 @@ use observed_facility::hex_wfc::HexCoord;
 
 use super::{Stage, VistaPose};
 
-/// The pose recorded by the marker named in `OBSERVED2_MARKER_POSE`, if one is named.
-/// Exits loudly on a marker it cannot read: a capture that silently fell back to its
-/// usual poses would look like a successful replay.
-pub(super) fn pose() -> Option<VistaPose> {
+/// Turn between sweep stills, radians: a fraction of a pixel's angle at the edge of the
+/// screen moves a fighting surface's pattern, and barely moves anything else.
+const SWEEP_STEP: f32 = 0.002;
+
+/// The poses recorded by the marker named in `OBSERVED2_MARKER_POSE`, if one is named:
+/// the marker's own, or with `OBSERVED2_MARKER_SWEEP=<n>`, `n` stills turning by
+/// [`SWEEP_STEP`] from it. Two stills that differ where the scene did not move show where
+/// surfaces fight. Exits loudly on a marker it cannot read: a capture that silently fell
+/// back to its usual poses would look like a successful replay.
+pub(super) fn poses() -> Option<Vec<VistaPose>> {
     let path = std::env::var_os("OBSERVED2_MARKER_POSE")?;
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("read marker {}: {error}", path.to_string_lossy()));
     let record: serde_json::Value = serde_json::from_str(&text).expect("marker JSON");
-    Some(from_record(&record).expect("marker records a body pose"))
+    let pose = from_record(&record).expect("marker records a body pose");
+    let sweep = std::env::var("OBSERVED2_MARKER_SWEEP")
+        .ok()
+        .and_then(|value| value.trim().parse::<u16>().ok())
+        .unwrap_or(1)
+        .max(1);
+    Some(
+        (0..sweep)
+            .map(|step| VistaPose {
+                yaw: pose.yaw + SWEEP_STEP * f32::from(step),
+                ..pose.clone()
+            })
+            .collect(),
+    )
 }
 
 pub(super) fn from_record(record: &serde_json::Value) -> Option<VistaPose> {

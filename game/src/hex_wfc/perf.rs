@@ -80,6 +80,7 @@ pub(super) struct HexPerfMetrics {
     last_streaming_flips: usize,
     last_visible_pieces: usize,
     peak_visible_cells: usize,
+    taa_resets: u64,
     /// Resident hull-mesh counts bucketed by register — the draw-call load the renderer
     /// was actually carrying in each one.
     pieces_by_register: BTreeMap<ArchitectureRegister, Vec<u64>>,
@@ -149,6 +150,7 @@ impl HexPerfMetrics {
             last_streaming_flips: 0,
             last_visible_pieces: 0,
             peak_visible_cells: 0,
+            taa_resets: 0,
             pieces_by_register: BTreeMap::new(),
             gpu_pass_by_register: BTreeMap::new(),
             main_schedule_by_register: BTreeMap::new(),
@@ -330,7 +332,7 @@ pub(super) fn end_fixed(
     }
 }
 
-pub(super) use workload::{record_streaming, record_view};
+pub(super) use workload::{record_streaming, record_taa_reset, record_view};
 
 /// Bucket every render pass's GPU time under the register the runner is standing in.
 ///
@@ -570,6 +572,7 @@ fn write_report(metrics: &mut HexPerfMetrics, runtime: &HexWfcRuntime) {
         streaming_churn_frames: stats(&metrics.frame_streaming_churn),
         streaming_steady_frames: stats(&metrics.frame_streaming_steady),
         peak_visible_cells: metrics.peak_visible_cells,
+        taa_resets: metrics.taa_resets,
         commits: &metrics.commits,
         gate,
         notes: NOTES,

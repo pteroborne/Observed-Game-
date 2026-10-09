@@ -37,8 +37,17 @@ keeps the ceiling defect.
    Squeezed lintels are now tagged as ceiling, so they merge with it, and headers stand
    on the slab. After the rebuild, every overlap at that height is ceiling against
    ceiling. [The replay of marker 1's pose](../evidence/playtest_2026_10_09/marker-001-replay-after-fix.png)
-   shows the same corridor without the wedges. Markers 3 and 4 (distant flicker) are
-   not yet examined.
+   shows the same corridor without the wedges.
+   **Distant flicker (markers 3 and 4): fixed.** A new `OBSERVED2_MARKER_SWEEP=<n>` takes
+   `n` stills turning 0.002 rad apart from a marker's pose. The differences
+   ([marker 3](../evidence/playtest_2026_10_09/marker-003-sweep-difference.png)) show no
+   fighting surfaces. They show sub-pixel shimmer on thin detail: Library slats, distant
+   shelves, light strips. Temporal anti-aliasing exists to settle exactly that, but it
+   discarded its history on any frame the stream spawned or removed a cell anywhere. In
+   the 7,200-tick workload that was 1,074 of 7,658 frames, one walking frame in seven
+   shown unfiltered. Now only changes within 24 m and one storey of the eye reset it,
+   along with rewrites and camera jumps as before: 22 frames in the same workload, in two
+   runs. `only_nearby_streaming_discards_temporal_history` covers the rule.
 3. **The anchor does not hold a Guardian off: changed.** A Guardian was
    `FrozenByAnchor` only while it stood in the anchored room, so it walked up to and
    over the lantern and stuck there (marker 5). Will chose a 360-degree watcher, majors

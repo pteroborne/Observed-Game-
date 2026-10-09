@@ -437,6 +437,15 @@ fn lan_barrier_surfaces_error_only_after_silence_window_exceeded() {
     app.insert_resource(PreparedHexLaunchSlot::default());
     app.add_systems(Update, poll_loading);
 
+    // An app's first update builds its schedules and task pools, which under a loaded
+    // parallel test run can take longer than the margin below. Pay for it first, so the
+    // frame that judges the backdated silence is an ordinary one.
+    app.update();
+    assert_eq!(
+        app.world().resource::<HexLoadingState>().phase,
+        HexLoadingPhase::WaitingForPlayers
+    );
+
     // 1. Before timeout window: silence is within threshold, barrier does NOT fail.
     app.world_mut()
         .resource_mut::<crate::lan::LanRuntime>()
@@ -444,9 +453,7 @@ fn lan_barrier_surfaces_error_only_after_silence_window_exceeded() {
         .as_mut()
         .expect("client")
         .backdate_server_silence_for_test(
-            // A second inside the window, not 50 ms: under a loaded parallel test run the
-            // frame alone can take longer than that, and the barrier fairly times out.
-            super::diagnosis::LAN_SERVER_SILENCE_TIMEOUT - Duration::from_secs(1),
+            super::diagnosis::LAN_SERVER_SILENCE_TIMEOUT - Duration::from_millis(500),
         );
 
     app.update();
@@ -455,7 +462,8 @@ fn lan_barrier_surfaces_error_only_after_silence_window_exceeded() {
     assert_eq!(
         state.phase,
         HexLoadingPhase::WaitingForPlayers,
-        "barrier must not fail before the server silence window expires"
+        "barrier must not fail before the server silence window expires: {:?}",
+        state.error
     );
     assert_eq!(state.error, None);
     assert!(

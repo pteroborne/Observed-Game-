@@ -68,6 +68,11 @@ const STREAM_EXIT_RADIUS: f32 = 240.0;
 const STREAM_EXIT_LEVELS: u8 = u8::MAX;
 /// Entry always projects the current cell and its same-level one-ring neighborhood.
 const ENTRY_SAFE_RADIUS: f32 = 15.0;
+/// How close, metres, a cell must spawn or leave for temporal anti-aliasing to discard
+/// its history. Further off, its own motion and depth rejection handle the change, and
+/// resetting for every cell the stream brought in at its 180 m edge threw the filter away
+/// on one frame in seven while walking: the 2026-10-09 playtest's distant flicker.
+const TEMPORAL_RESET_RADIUS: f32 = 24.0;
 const ENTRY_CELL_SPAWN_BUDGET: usize = 24;
 /// Normal play may instantiate at most this many cell parents in one update frame.
 const CELL_SPAWN_BUDGET: usize = 8;
@@ -129,6 +134,8 @@ pub(crate) struct HexPresentationReadiness {
     pub resident_child_pieces: usize,
     pub spawned_this_frame: usize,
     pub despawned_this_frame: usize,
+    /// Of those, cells within [`TEMPORAL_RESET_RADIUS`] of the eye.
+    pub near_changes_this_frame: usize,
     pub entry_neighborhood_ready: bool,
     pub stream_window_ready: bool,
 }

@@ -48,6 +48,13 @@ pub(super) fn autostart(
 
 use super::{ViewTiming, ViewTimingKind, micros};
 use std::time::Duration;
+/// Count a frame on which temporal anti-aliasing discarded its history.
+pub(in crate::hex_wfc) fn record_taa_reset(metrics: &mut Option<ResMut<HexPerfMetrics>>) {
+    if let Some(metrics) = metrics.as_deref_mut() {
+        metrics.taa_resets += 1;
+    }
+}
+
 /// Record what the streaming window did this frame. Called from
 /// [`crate::hex_wfc::view::sync_streamed_cells`]; a no-op outside evidence mode.
 pub(in crate::hex_wfc) fn record_streaming(

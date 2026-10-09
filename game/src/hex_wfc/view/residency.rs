@@ -67,7 +67,7 @@ use super::assets::HexWfcVisualAssets;
 use super::{
     CELL_DESPAWN_BUDGET, CELL_SPAWN_BUDGET, ENTRY_SAFE_RADIUS, HexPresentationReadiness,
     HexPresentationResidency, ResidentCell, STREAM_ENTER_LEVELS, STREAM_ENTER_RADIUS,
-    STREAM_EXIT_LEVELS, STREAM_EXIT_RADIUS,
+    STREAM_EXIT_LEVELS, STREAM_EXIT_RADIUS, TEMPORAL_RESET_RADIUS,
 };
 use crate::hex_wfc::sim::HexWfcRuntime;
 
@@ -355,6 +355,7 @@ pub(super) fn presentation_readiness(
         resident_child_pieces: resident.values().map(|cell| cell.child_pieces).sum(),
         spawned_this_frame,
         despawned_this_frame,
+        near_changes_this_frame: 0,
         entry_neighborhood_ready,
         stream_window_ready: plan.pending_cells == 0,
     }
@@ -453,11 +454,26 @@ pub(crate) fn sync_streamed_cells(
     let pending_visible = plan.pending_cells;
     let desired_visible = plan.desired_cells;
     let mut despawned = 0;
+    // Changes close enough to the eye that temporal filtering must start again
+    // (`temporal::stabilize_surfaces`); a cell arriving at the edge of the stream does not.
+    let mut near_changes = 0;
+    let near = |catalog: &super::shell::HexGeometryCatalog, coord: HexCoord| {
+        catalog.cells.get(&coord).is_some_and(|cell| {
+            footprint_in_range(
+                &cell.footprint,
+                focus.position,
+                focus.cell.level,
+                TEMPORAL_RESET_RADIUS,
+                1,
+            )
+        })
+    };
     for coord in plan.despawn {
         residency.replacements.remove(&coord);
         if let Some(cell) = residency.resident.remove(&coord) {
             commands.entity(cell.entity).despawn();
             despawned += 1;
+            near_changes += usize::from(near(&residency.catalog, coord));
         }
     }
     let requested = plan.spawn;
@@ -480,6 +496,7 @@ pub(crate) fn sync_streamed_cells(
         metrics.mesh_cache = [assets.cache_hits, assets.cache_misses];
     }
     for spawned in spawned {
+        near_changes += usize::from(near(&residency.catalog, spawned.coord));
         residency.replacements.remove(&spawned.coord);
         if spawned.needs_decoration {
             residency.replacements.insert(spawned.coord);
@@ -504,6 +521,7 @@ pub(crate) fn sync_streamed_cells(
         spawned_count,
         despawned,
     );
+    readiness.near_changes_this_frame = near_changes;
     readiness.pending_cells = pending_visible.saturating_sub(spawned_count);
     readiness.desired_cells = desired_visible;
     readiness.stream_window_ready = readiness.pending_cells == 0;

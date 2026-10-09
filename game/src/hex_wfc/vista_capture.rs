@@ -577,8 +577,8 @@ pub(super) fn progress(
 }
 
 fn poses_for(runtime: &HexWfcRuntime, which: fn(&HexWfcWorld) -> Vec<VistaPose>) -> Vec<VistaPose> {
-    let mut found = if let Some(pose) = marker::pose() {
-        vec![pose]
+    let mut found = if let Some(poses) = marker::poses() {
+        poses
     } else if std::env::var_os("OBSERVED2_COMPOSITION_REFERENCE").is_some() {
         compositions::poses(runtime)
     } else {

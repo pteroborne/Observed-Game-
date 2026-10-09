@@ -201,6 +201,9 @@ pub(super) struct Phase96Report<'a> {
     pub(super) streaming_churn_frames: TimingStats,
     pub(super) streaming_steady_frames: TimingStats,
     pub(super) peak_visible_cells: usize,
+    /// Frames on which temporal anti-aliasing discarded its history
+    /// (`view::temporal::stabilize_surfaces`): each shows the unfiltered image.
+    pub(super) taa_resets: u64,
     pub(super) commits: &'a [CommitTiming],
     pub(super) gate: PerformanceGate,
     pub(super) notes: [&'static str; 6],
