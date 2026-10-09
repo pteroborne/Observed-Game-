@@ -30,7 +30,7 @@ can close them.
 | A4 | Ceilings, standing still, turning slowly and walking: any flicker or overlapping surfaces? | | |
 | A5 | Ceilings while the Architect rewrites a nearby hall | | |
 | A6 | Every ceiling light is visibly fixed to a ceiling or wall, or hangs from something. Check tall courts and two-level rooms especially | | |
-| A7 | Get caught once: does the prison transition hitch? | | |
+| A7 | Caught: does the transition hitch? **Solo, a catch ends the match at once** (Rogue victory: every loyal Observer is jailed), so check it last, or with two players, where the other can attempt a rescue | | |
 
 ## B. Places: are the floors memorable?
 
