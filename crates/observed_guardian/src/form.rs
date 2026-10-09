@@ -199,6 +199,13 @@ pub fn parts(form: Form) -> Vec<Part> {
     }
 }
 
+/// The Roller's parts with panels `panel` of each face across (the Roller's own are
+/// 0.62), for a minor Guardian whose eye should read through its cage.
+#[must_use]
+pub fn roller_parts_with_panels(panel: f32) -> Vec<Part> {
+    roller::parts_with(panel)
+}
+
 /// A hunting Roller posed about `body`, the rest its own roll has reached, looking at
 /// `toward`: for one that walks through the world, where [`pose`] rolls out and back on
 /// the spot. `body` is at [`crate::roll::VERTEX`] scale; draw it scaled for a smaller one.
@@ -685,13 +692,19 @@ mod roller {
     /// Parts: eight panels, twelve struts, the eye and pupil, the beam, the clamp and
     /// the stamp.
     pub(super) fn parts() -> Vec<Part> {
+        parts_with(0.62)
+    }
+
+    /// As [`parts`], each panel `panel` of its face across: smaller panels open wider
+    /// windows onto the eye.
+    pub(super) fn parts_with(panel: f32) -> Vec<Part> {
         let mut parts: Vec<Part> = faces()
             .into_iter()
             .map(|[a, b, c]| {
                 let centroid = (a + b + c) / 3.0;
                 // Open windows at the edges, so the level eye inside reads through the
                 // cage as it tumbles.
-                let shrink = |p: Vec3| centroid + (p - centroid) * 0.62;
+                let shrink = |p: Vec3| centroid + (p - centroid) * panel;
                 Part {
                     shape: Shape::Panel {
                         corners: [shrink(a), shrink(b), shrink(c)],

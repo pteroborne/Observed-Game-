@@ -53,8 +53,22 @@ keeps the ceiling defect.
    (`observed_tool`'s `every_design_fits_in_a_hand`). A longer indicator needs a
    different form, such as a short line projected from the muzzle along the armed
    direction. Open, pending Will's preference.
-5. **Minor Guardian.** It does not fall cleanly onto its side, and it is not frightening
-   in the way the major's eye is. Behaviour was correct.
+5. **Minor Guardian: first pass, for the next session to judge.** It did not fall
+   cleanly onto its side, and it was not frightening the way the major's eye is.
+   Behaviour was correct.
+   - *The tumble leapt.* Walking a centimetre a frame, the drawn cage jumped
+     0.5-0.9 m on every landing, at every heading. Each tip was corrected along the
+     walk, but an octahedron tips over one of three edges, up to sixty degrees off it.
+     A sharp turn also finished a half-done tip in one frame. Now the tip's own
+     displacement is taken off. A tip keeps its direction until it lands, and turning
+     back rolls it back down. `the_cage_never_leaps_between_frames` fails on the old code.
+   - *Menace.* The minor's struts now wear the major's seam materials, so it is a red-lit
+     wire cage rather than brass. Its windows are open from 0.62 to 0.40 of each face, and
+     its eye is 1.4 times larger, so the slit pupil that tracks its prey reads through
+     the cage. Within 12 m of its prey the cage and eye flare once a beat, quickening from
+     0.8 to 2.5 beats a second: under 3 Hz, for photosensitive players. No light is added,
+     since up to eight minors may share a floor. [Before and after](../evidence/playtest_2026_10_09/minor-before-after.png),
+     [the eye up close](../evidence/playtest_2026_10_09/minor-eye-close.png).
 6. **Wanting curiosities.** A lone "box" in the Backrooms read as interesting. Will wants
    more in-tile variation that asks "why is this here?", like Severance's incidental
    rooms. This belongs to the construction milestone in [the quality bar](../quality/aaa_bar.md).
