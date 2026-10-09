@@ -70,7 +70,11 @@ the wall-clock time at each of these:
 | Each catch, each rescue | |
 | Match end, and the outcome | |
 
-Then note roughly how long you spent on each of these, and where (use F8):
+Each Ascent match also writes a `pacing-seed<N>-tick<T>.json` into the marker folder
+when it ends, whether or not you pressed F8. It holds minutes per floor, moving versus
+standing still, time in prison, catches, and how long your Architect sat ready. The
+times above are still worth writing down: the file counts simulated time, not why you
+spent it. Then note roughly how long you spent on each of these, and where (use F8):
 
 - waiting with nothing to do
 - lost, or walking somewhere you'd already been
