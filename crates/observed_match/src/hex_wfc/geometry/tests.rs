@@ -2081,3 +2081,157 @@ mod jade;
 
 mod initial_halls;
 mod promenade;
+
+/// Diagnostic for the 2026-10-09 playtest's ceiling flicker (marker 1: seed
+/// `1791573757426465040`, spawn cell `[0,0,0]`): every pair of downward-facing structural
+/// faces from different pieces that lie in one plane and overlap. Two such faces draw at
+/// the same depth and fight. Prints the pairs nearest the spawn, asserts nothing.
+#[test]
+#[ignore = "builds the production facility for one playtest seed; prints overlaps, asserts nothing"]
+fn playtest_ceiling_overlaps_near_spawn() {
+    use crate::hex_wfc::{HexMatchConfig, HexWfcMatch};
+    use glam::{Quat, Vec2};
+    use observed_traversal::ConvexRenderMesh;
+    const SEED: u64 = 1_791_573_757_426_465_040;
+    let content = std::sync::Arc::new(crate::hex_wfc::HexMatchContent::from_runtime_catalog(
+        crate::hex_wfc::test_catalog().clone(),
+    ));
+    let config = HexMatchConfig {
+        teams: 1,
+        members_per_team: 1,
+        guardian: true,
+        wfc: observed_facility::hex_wfc::HexWfcConfig::arc_default(),
+    };
+    let game = HexWfcMatch::new_with_content(SEED, config, content).expect("the seed solves");
+    let hash: String = game
+        .simulation_content_hash
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    eprintln!("content {hash}");
+    let spawn = game.facility.config.spawn();
+    eprintln!("spawn {spawn:?}");
+    // Downward faces in world space, per piece, near the spawn.
+    let mut faces: Vec<(usize, f32, [Vec2; 3])> = Vec::new();
+    for (index, piece) in game.geometry.pieces.iter().enumerate() {
+        if piece.source_cell.level != spawn.level
+            || observed_hex::travel_distance(piece.source_cell, spawn) > 3
+        {
+            continue;
+        }
+        let ColliderShape::ConvexHull { points } = &piece.shape else {
+            continue;
+        };
+        let rotation = Quat::from_array(piece.rotation);
+        let world: Vec<Vec3> = points
+            .iter()
+            .map(|p| piece.center + rotation * *p)
+            .collect();
+        let Some(mesh) = ConvexRenderMesh::from_convex_hull(&world) else {
+            continue;
+        };
+        for tri in mesh.indices.chunks_exact(3) {
+            let p: Vec<Vec3> = tri
+                .iter()
+                .map(|&i| Vec3::from_array(mesh.positions[i as usize]))
+                .collect();
+            let normal = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
+            if normal.y < -0.99 {
+                faces.push((
+                    index,
+                    p[0].y,
+                    [
+                        Vec2::new(p[0].x, p[0].z),
+                        Vec2::new(p[1].x, p[1].z),
+                        Vec2::new(p[2].x, p[2].z),
+                    ],
+                ));
+            }
+        }
+    }
+    let clip = |subject: Vec<Vec2>, clipper: &[Vec2; 3]| {
+        let mut out = subject;
+        let ccw = (clipper[1] - clipper[0]).perp_dot(clipper[2] - clipper[0]) > 0.0;
+        for i in 0..3 {
+            let (a, b) = (clipper[i], clipper[(i + 1) % 3]);
+            let inside = |p: Vec2| {
+                let side = (b - a).perp_dot(p - a);
+                if ccw { side >= -1e-5 } else { side <= 1e-5 }
+            };
+            let input = std::mem::take(&mut out);
+            for j in 0..input.len() {
+                let (s, e) = (input[j], input[(j + 1) % input.len()]);
+                let (si, ei) = (inside(s), inside(e));
+                let cross = |s: Vec2, e: Vec2| {
+                    let d = (b - a).perp_dot(e - s);
+                    let t = (b - a).perp_dot(a - s) / d;
+                    s + (e - s) * t
+                };
+                if ei {
+                    if !si {
+                        out.push(cross(s, e));
+                    }
+                    out.push(e);
+                } else if si {
+                    out.push(cross(s, e));
+                }
+            }
+            if out.is_empty() {
+                break;
+            }
+        }
+        (0..out.len())
+            .map(|i| out[i].perp_dot(out[(i + 1) % out.len()]))
+            .sum::<f32>()
+            .abs()
+            * 0.5
+    };
+    let mut overlaps: BTreeMap<(usize, usize), (f32, f32)> = BTreeMap::new();
+    for (i, (a, ay, ta)) in faces.iter().enumerate() {
+        for (b, by, tb) in &faces[i + 1..] {
+            if a == b || (ay - by).abs() > 0.002 {
+                continue;
+            }
+            let area = clip(ta.to_vec(), tb);
+            if area > 0.01 {
+                let entry = overlaps.entry((*a.min(b), *a.max(b))).or_insert((*ay, 0.0));
+                entry.1 += area;
+            }
+        }
+    }
+    eprintln!(
+        "{} overlapping coplanar downward pairs within 3 cells",
+        overlaps.len()
+    );
+    let bounds = |piece: &HexStructurePiece| {
+        let ColliderShape::ConvexHull { points } = &piece.shape else {
+            return (Vec3::ZERO, Vec3::ZERO);
+        };
+        let rotation = Quat::from_array(piece.rotation);
+        points.iter().map(|p| piece.center + rotation * *p).fold(
+            (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+            |(lo, hi), p| (lo.min(p), hi.max(p)),
+        )
+    };
+    for ((a, b), (y, area)) in &overlaps {
+        let (pa, pb) = (&game.geometry.pieces[*a], &game.geometry.pieces[*b]);
+        if *y > 1.0 {
+            eprintln!(
+                "    {:?} {:?} | {:?} {:?}",
+                pa.role,
+                bounds(pa),
+                pb.role,
+                bounds(pb)
+            );
+        }
+        eprintln!(
+            "  y {y:.3} area {area:.2} m2: {:?} {:?} {:?} / {:?} {:?} {:?}",
+            pa.source_cell,
+            pa.surface,
+            pa.tile.as_ref().map(|t| t.variant),
+            pb.source_cell,
+            pb.surface,
+            pb.tile.as_ref().map(|t| t.variant),
+        );
+    }
+}

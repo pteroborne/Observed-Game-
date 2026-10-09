@@ -395,3 +395,32 @@ refreshes a frame later. Bot Architects decide half a beat off the rules beat
 the maximum from **50.9 to 40.7 ms**, and the commit-tick simulation from **16.7 to
 10.8 ms**. Desktop remains red: p95 is 19.0 ms in the final run, and the record explains
 why these runs do not settle p95.
+
+### Solo playtest fixes — 2026-10-09
+
+[The solo playtest](../playtests/2026-10-09-solo-playtest.md) was the first session with
+markers and pacing reports. Three matches: an Observer lost to a void fall at 1.8 min, an
+Observer caught on floor 4 at 7.3 min, and an Architect attempt with no desk. Fixes
+follow from its evidence:
+
+- **Architect desk after an earlier desk.** The desk's build-once resources outlived the
+  match, while their cameras did not. Any match that had shown a desk (including the Rogue
+  desk after a corruption) left later Architect matches with no desk. They are now removed
+  on exit; a regression test failed before and passes after.
+- **Ceiling z-fighting at doorways.** Backrooms low editions put untagged lintels and door
+  headers in the ceiling's own plane. They now join the ceiling or stand on it. An
+  ignored diagnostic rebuilds the marker's facility and lists coplanar overlaps. A new
+  `OBSERVED2_MARKER_POSE` vista source replays any F8 marker's pose, and shows the
+  marker's corridor without the wedges.
+- **Anchors watch in every direction.** An anchored lantern freezes a major it can see
+  within 56 m, rather than one standing in its room. Majors only. `HEX_INPUT_VERSION` is
+  **14**.
+- **Kinetic tool tuning.** Reach 12 m, push 12.5 m/s, pull 10 m/s; 14 shots or 5 plumbs a
+  charge.
+
+Catalog identity `4a447fd7233f5da7853489c3a3a8c495dcec576ecc2e8708099295f2e35592ca`;
+simulation identity `f61857ad28318056e575a813d0cb9a0270109554b56002d2fee959aadea785d2`.
+The climb still finishes on tick 9,786, with digest `e0947e8b4edd8bd7` in two
+independent runs. Open: the plumb indicator's length, the minor Guardian's fall and
+menace, distant flicker (markers 3 and 4), and in-tile curiosities. Human rechecks of all
+four fixes remain open.

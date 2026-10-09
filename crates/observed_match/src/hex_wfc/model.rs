@@ -85,7 +85,9 @@ pub(super) use observed_hex::FLOOR_SLAB_TOP;
 // Version 10 adds district doorway clearances and correct stamped-room material ownership.
 // Version 11 adds descending enclosure-ceiling passage; 12 preserves ramp surface speed.
 // Version 13 gives majors continuous collision-resolved movement and one visible sight pose.
-pub const HEX_INPUT_VERSION: u16 = 13;
+// Version 14: an anchored lantern freezes a major it can see in any direction, not one
+// standing in its room.
+pub const HEX_INPUT_VERSION: u16 = 14;
 
 /// Most players one match may hold. Agrees with `observed_net::lan::MAX_SEATS`
 /// and `observed_progression::session::lan::LAN_MAX_SEATS`; a mismatch shows up

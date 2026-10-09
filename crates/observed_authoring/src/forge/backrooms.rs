@@ -117,7 +117,15 @@ pub fn lower_source(source: &str) -> Option<String> {
             let (min, max) = bounds(brush)?;
             let horizontal =
                 max[2] - min[2] <= 12.0 && (max[0] - min[0]).max(max[1] - min[1]) > 30.0;
-            let ceiling = horizontal && min[2] >= if already_low { 52.0 } else { 120.0 };
+            // Lowering squeezes a tall module's lintels and rims (72-128) into the low
+            // ceiling's own band (56-58). Left untagged they draw in another material
+            // in the ceiling's plane and fight it along every doorway (the 2026-10-09
+            // playtest's tile-border flicker); tagged, they join the ceiling.
+            let squeezed_into_ceiling = !already_low
+                && lower_height(min[2]) >= 56.0 - 1e-6
+                && lower_height(max[2]) <= 58.0 + 1e-6;
+            let ceiling = (horizontal && min[2] >= if already_low { 52.0 } else { 120.0 })
+                || squeezed_into_ceiling;
             let trim = horizontal && already_low && min[2] >= 52.0 && max[2] <= 56.0;
             for surface in brush.iter_mut() {
                 if ceiling {
@@ -167,8 +175,17 @@ pub fn lower_source(source: &str) -> Option<String> {
                     .ok()?;
                 let (x, y) = super::geometry::cell_origin(q, r);
                 // Only the header mass is added; jambs/floors remain the original
-                // authored geometry. Its three-metre underside meets the low kit.
-                let header = super::geometry::band(face, 0.0, 8.0, 56.0, 72.0);
+                // authored geometry. Its underside closes the doorway at the low
+                // kit's ceiling. Where this edition has added its own ceiling slab
+                // (56-58), the header stands on the slab instead: an underside in the
+                // slab's plane, in another material, fought it along every doorway
+                // (the 2026-10-09 playtest's tile-border flicker).
+                let underside = if already_low && !exceptional {
+                    58.0
+                } else {
+                    56.0
+                };
+                let header = super::geometry::band(face, 0.0, 8.0, underside, 72.0);
                 collars.push_str(&translate(&header, x, y, level * 128.0));
             }
         } else if class == "tile_light"

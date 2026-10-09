@@ -1,0 +1,42 @@
+{
+  "seed": 1791574575791103564,
+  "local_player": 0,
+  "local_role": "architect",
+  "networked": false,
+  "ticks": 1343,
+  "match_minutes": 0.37305555555555553,
+  "wall_minutes": 1.1799401162499998,
+  "outcome": null,
+  "decided_minutes": null,
+  "bodies": [
+    {
+      "player": 0,
+      "team": 0,
+      "floor_arrivals": [
+        [
+          0,
+          0.0
+        ]
+      ],
+      "travel_minutes": 0.3494444444444444,
+      "still_minutes": 0.02388888888888889,
+      "longest_still_minutes": 0.011666666666666665,
+      "below_best_minutes": 0.0,
+      "prison_minutes": 0.0,
+      "corrupted_minutes": 0.0,
+      "finished_minutes": 0.0,
+      "catches": 0,
+      "releases": 0,
+      "recovery_minutes": []
+    }
+  ],
+  "architects": [
+    {
+      "team": 0,
+      "plays": 0,
+      "ready_minutes": 0.3733333333333333,
+      "longest_ready_minutes": 0.3733333333333333,
+      "cooldown_minutes": 0.0
+    }
+  ]
+}

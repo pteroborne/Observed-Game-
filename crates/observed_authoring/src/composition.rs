@@ -808,15 +808,17 @@ mod tests {
         // channel by which such a change reaches this hash at all.
         // One hundred forty reserved initial district sources add two physical
         // kits in each district, preserving the existing flat-hall interfaces.
+        // The Backrooms low editions' lintels joined their ceiling, and their door
+        // headers stand on the slab, after the 2026-10-09 playtest's ceiling flicker.
         const CATALOG_HASH: &str =
-            "bade05845c5bdf43447f0411fd226b63b6d9f133ddd583d9da7bc3dbd344344c";
+            "4a447fd7233f5da7853489c3a3a8c495dcec576ecc2e8708099295f2e35592ca";
         // The open-air composition (void share 2,000), 2026-09-24, at profile
         // version 9 extends initial halls through Reactor and open Sky forms.
         const PROFILE_HASH: &str =
             "5543702475eff2359af0e25f424b93dbff4854985d26c116af138f96cbfb0ba9";
         // Catalog and composition policy both enter physical match identity.
         const SIMULATION_HASH: &str =
-            "259e2a8f29fd1607dc84a0e0d02d23c256fdb4325d32a6a390fe8f3e8e5331b3";
+            "f61857ad28318056e575a813d0cb9a0270109554b56002d2fee959aadea785d2";
 
         let root = committed_tiles();
         let compiled_text =

@@ -24,19 +24,20 @@ use super::{
     HexWfcMatch,
 };
 
-/// How far the crosshair reaches, in metres from the eye.
-pub const KINETIC_REACH: f32 = 8.0;
-/// The speed a push sends a minor away along the look, m/s.
-pub const KINETIC_PUSH_SPEED: f32 = 10.0;
-/// The speed a pull draws a minor back along the look, m/s.
-pub const KINETIC_PULL_SPEED: f32 = 8.0;
+/// How far the crosshair reaches, in metres from the eye. Raised from 8 after the
+/// 2026-10-09 playtest asked for more range.
+pub const KINETIC_REACH: f32 = 12.0;
+/// The speed a push sends a minor away along the look, m/s. Raised from 10 with the reach.
+pub const KINETIC_PUSH_SPEED: f32 = 12.5;
+/// The speed a pull draws a minor back along the look, m/s. Raised from 8 with the reach.
+pub const KINETIC_PULL_SPEED: f32 = 10.0;
 /// Ticks after a shot before the tool fires again.
 pub const KINETIC_COOLDOWN_TICKS: u8 = 15;
 /// The longest a shove keeps a minor from walking, in ticks. It usually recovers sooner,
 /// as soon as it has slid to a stop.
 pub const KINETIC_STAGGER_TICKS: u16 = 75;
 /// The friction a staggered minor slides under, m/s^2, on the ground and in the air: a
-/// push slides one about five and a half metres on the level.
+/// push slides one about seven and a half metres on the level before the stagger ends.
 pub const KINETIC_STAGGER_FRICTION: f32 = 9.0;
 /// How long a plumb holds a minor, ticks: four seconds, as in `wfc_kinetic_lab`.
 pub const PLUMB_TICKS: u32 = 240;

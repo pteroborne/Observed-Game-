@@ -304,6 +304,18 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         .run_if(resource_exists::<ArchitectDesk>)
 }
 
+/// Forget the desk's build-once resources when a match ends. Each guards entities that
+/// leave with the match (`DespawnOnExit`): a board, stack or card art left behind would
+/// tell the next match's desk its cameras were already built, and it would never show
+/// (the 2026-10-09 playtest, after a match that ended at the Rogue desk). The drawn
+/// building names entities that are gone too.
+pub(super) fn cleanup(mut commands: Commands) {
+    commands.remove_resource::<board::Board>();
+    commands.remove_resource::<stack::Stack>();
+    commands.remove_resource::<cards::CardArt>();
+    commands.remove_resource::<building::Building>();
+}
+
 #[cfg(test)]
 mod tests;
 

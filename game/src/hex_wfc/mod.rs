@@ -257,6 +257,7 @@ impl Plugin for HexWfcPlugin {
                     power::cleanup,
                     doors::cleanup,
                     sensors::cleanup,
+                    architect::cleanup,
                     equipment::cleanup,
                     hud::play::cleanup,
                     sim::cleanup_runtime,

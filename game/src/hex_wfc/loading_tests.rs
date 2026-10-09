@@ -444,7 +444,9 @@ fn lan_barrier_surfaces_error_only_after_silence_window_exceeded() {
         .as_mut()
         .expect("client")
         .backdate_server_silence_for_test(
-            super::diagnosis::LAN_SERVER_SILENCE_TIMEOUT - Duration::from_millis(50),
+            // A second inside the window, not 50 ms: under a loaded parallel test run the
+            // frame alone can take longer than that, and the barrier fairly times out.
+            super::diagnosis::LAN_SERVER_SILENCE_TIMEOUT - Duration::from_secs(1),
         );
 
     app.update();

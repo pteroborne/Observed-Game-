@@ -771,8 +771,10 @@ fn headless_gate_bot_walks_climbs_deterministically() {
     assert_eq!(
         first.snapshot().digest,
         // Input v13 was d391df1701a52246 at tick 9788. The initial-room
-        // reference now yields this identical digest in both independent runs.
-        0xf1a39fdfa7834108,
+        // reference then yielded 0xf1a39fdfa7834108. Input v14 (anchors watch in every
+        // direction) and the Backrooms ceilings retagged after the 2026-10-09
+        // playtest move it here, the same in two independent runs, tick unmoved.
+        0xe094_7e8b_4edd_8bd7,
         "TR-10 pins the declared-climb final snapshot digest"
     );
 }

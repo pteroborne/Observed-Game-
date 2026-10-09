@@ -513,5 +513,6 @@ fn the_architect_looks_through_an_observer_s_eyes_and_comes_back() {
     assert_eq!(runtime.viewed().id, runtime.local_player);
 }
 
+mod desk_tests;
 mod rogue_tests;
 mod stair_tests;

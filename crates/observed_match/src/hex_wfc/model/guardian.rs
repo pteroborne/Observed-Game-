@@ -119,7 +119,11 @@ impl HexGuardianState {
             .any(|player| player_sees_guardian(player, self, eye_height, clear));
         self.status = if observed {
             HexGuardianStatus::FrozenByPlayer
-        } else if lanterns.anchors_blueprint_cell(world, self.cell) {
+        } else if lanterns
+            .deployed
+            .values()
+            .any(|lantern| anchor_sees_guardian(lantern.position, self, clear))
+        {
             HexGuardianStatus::FrozenByAnchor
         } else {
             HexGuardianStatus::Active
@@ -250,6 +254,15 @@ pub(super) struct HexGuardianBounds<'a> {
 /// Samples from the four-tier major's lower body through its crown and eye.
 /// Seeing its head over cover must count even when its lower tiers are hidden.
 const SEEN_AT: [f32; 5] = [0.3, 0.8, 1.4, 2.1, 2.65];
+/// Around each of those heights: the centre and four points 0.6 m out, so a body half
+/// behind a doorframe is still seen.
+const SEEN_ACROSS: [Vec3; 5] = [
+    Vec3::ZERO,
+    Vec3::new(0.6, 0.0, 0.0),
+    Vec3::new(-0.6, 0.0, 0.0),
+    Vec3::new(0.0, 0.0, 0.6),
+    Vec3::new(0.0, 0.0, -0.6),
+];
 
 impl super::HexWfcMatch {
     /// Whether a supplied embodied viewpoint sees the major's actual solid pose.
@@ -302,15 +315,7 @@ fn player_sees_guardian(
     // Physical sight is authoritative. A visible body across an atrium or several
     // corridor cells must freeze even where no short walking route connects it.
     SEEN_AT.into_iter().any(|height| {
-        [
-            Vec3::ZERO,
-            Vec3::X * 0.6,
-            -Vec3::X * 0.6,
-            Vec3::Z * 0.6,
-            -Vec3::Z * 0.6,
-        ]
-        .into_iter()
-        .any(|side| {
+        SEEN_ACROSS.into_iter().any(|side| {
             let offset = guardian.feet() + Vec3::Y * height + side - eye;
             let distance = offset.length();
             let ahead = offset.dot(forward);
@@ -320,6 +325,23 @@ fn player_sees_guardian(
                 && horizontal <= 1.14
                 && (pitch - player.pitch).abs() <= 0.85
                 && clear(eye, eye + offset)
+        })
+    })
+}
+
+/// An anchored lantern watches like an Observer who never looks away: it sees the major
+/// in any direction, within an Observer's sight reach, wherever nothing solid stands
+/// between them. The major stops where the anchor first sees it, rather than walking up
+/// to the lantern and freezing on its cell (the 2026-10-09 playtest).
+fn anchor_sees_guardian(
+    eye: Vec3,
+    guardian: &HexGuardianState,
+    clear: &dyn Fn(Vec3, Vec3) -> bool,
+) -> bool {
+    SEEN_AT.into_iter().any(|height| {
+        SEEN_ACROSS.into_iter().any(|side| {
+            let seen = guardian.feet() + Vec3::Y * height + side;
+            eye.distance(seen) <= super::SIGHT_REACH && clear(eye, seen)
         })
     })
 }
@@ -520,6 +542,75 @@ mod tests {
             HexGuardianBounds::OPEN,
         );
         assert_eq!(guardian.status, HexGuardianStatus::FrozenByAnchor);
+    }
+
+    /// An anchor freezes the major it can see from where it stands, in any direction; not
+    /// through a wall and not past an Observer's sight reach, even with the major inside the
+    /// anchored room, which alone used to freeze it.
+    #[test]
+    fn an_anchor_watches_every_way_up_to_sight_reach_and_not_through_walls() {
+        let (world, cell) = guardian_world();
+        let id = PlayerId(0);
+        let room = world
+            .blueprints
+            .iter()
+            .find(|blueprint| blueprint.cells.contains(&cell))
+            .expect("guardian room");
+        let far = world.config.exit();
+        let step = |offset: Vec3, clear: &dyn Fn(Vec3, Vec3) -> bool| {
+            let mut guardian = HexGuardianState::new(&world);
+            let mut lanterns = HexLanternState::new([id], &world);
+            lanterns
+                .deploy(
+                    id,
+                    observed_facility::hex_wfc::HexThresholdKey {
+                        room_generation_key: room.generation_key(),
+                        port: "lower_port",
+                    },
+                    cell,
+                    guardian.feet() + offset,
+                )
+                .expect("deploy anchor");
+            let mut players = BTreeMap::from([(
+                id,
+                player(id, far, Vec3::from_array(hex_origin(far)) + Vec3::Y, 0.0),
+            )]);
+            guardian.step(
+                120,
+                &world,
+                &lanterns,
+                &mut players,
+                &mut Vec::new(),
+                HexGuardianBounds {
+                    clear,
+                    ..HexGuardianBounds::OPEN
+                },
+            );
+            guardian.status
+        };
+        let reach = super::super::SIGHT_REACH;
+        for offset in [
+            Vec3::new(0.0, 1.1, reach * 0.8),
+            Vec3::new(0.0, 1.1, -reach * 0.8),
+            Vec3::new(reach * 0.8, 1.1, 0.0),
+            Vec3::new(-reach * 0.8, 1.1, 0.0),
+        ] {
+            assert_eq!(
+                step(offset, &|_, _| true),
+                HexGuardianStatus::FrozenByAnchor,
+                "seen from {offset:?}"
+            );
+        }
+        assert_eq!(
+            step(Vec3::new(0.0, 1.1, reach * 0.8), &|_, _| false),
+            HexGuardianStatus::Active,
+            "a wall between them"
+        );
+        assert_eq!(
+            step(Vec3::new(0.0, 1.1, reach + 3.0), &|_, _| true),
+            HexGuardianStatus::Active,
+            "beyond sight reach"
+        );
     }
 
     #[test]

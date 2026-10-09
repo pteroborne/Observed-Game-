@@ -1,0 +1,42 @@
+{
+  "seed": 1791573757426465040,
+  "local_player": 0,
+  "local_role": "architect",
+  "networked": false,
+  "ticks": 6406,
+  "match_minutes": 1.7794444444444444,
+  "wall_minutes": 1.81542072045,
+  "outcome": "RogueVictory",
+  "decided_minutes": 1.7794444444444444,
+  "bodies": [
+    {
+      "player": 0,
+      "team": 0,
+      "floor_arrivals": [
+        [
+          0,
+          0.0002777777777777778
+        ]
+      ],
+      "travel_minutes": 1.0338888888888889,
+      "still_minutes": 0.7452777777777778,
+      "longest_still_minutes": 0.1363888888888889,
+      "below_best_minutes": 0.0,
+      "prison_minutes": 0.0,
+      "corrupted_minutes": 0.0002777777777777778,
+      "finished_minutes": 0.0,
+      "catches": 0,
+      "releases": 0,
+      "recovery_minutes": []
+    }
+  ],
+  "architects": [
+    {
+      "team": 0,
+      "plays": 1,
+      "ready_minutes": 1.696388888888889,
+      "longest_ready_minutes": 1.6883333333333332,
+      "cooldown_minutes": 0.08305555555555556
+    }
+  ]
+}

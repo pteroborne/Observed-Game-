@@ -202,8 +202,10 @@ fn a_push_slides_the_minor_away_along_the_look() {
         assert!(ticks <= KINETIC_STAGGER_TICKS, "the stagger never ended");
     }
     let slid = (minor(&game).position - start).dot(direction);
+    // About seven and a half metres at the 2026-10-09 push speed: the stagger ends just
+    // before friction alone would stop it.
     assert!(
-        (4.0..7.0).contains(&slid),
+        (6.0..9.0).contains(&slid),
         "slid {slid:.2} m along the look in {ticks} ticks"
     );
     // Recovered, it comes for the body again.

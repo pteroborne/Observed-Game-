@@ -22,12 +22,15 @@ pub const SHOVE_COST: u32 = 25;
 /// Charge consumed by one push or pull of the kinetic tool on the real facility, where a
 /// shot moves a minor rather than deciding its fate: the architecture still has to take
 /// it (`hex_wfc::kinetic`). A cell-level shove commits the minor, and costs [`SHOVE_COST`].
-pub const KINETIC_SHOT_COST: u32 = 10;
+/// Fourteen shots a full charge: lowered from 10 when the 2026-10-09 playtest asked for
+/// the tool to last longer before a recharge.
+pub const KINETIC_SHOT_COST: u32 = 7;
 
 /// Charge consumed by one plumb of the kinetic tool on the real facility: more than a
 /// shove, because it does not move a minor once, it owns which way the minor falls for
-/// four seconds (`hex_wfc::kinetic::PLUMB_TICKS`), as in `wfc_kinetic_lab`.
-pub const PLUMB_SHOT_COST: u32 = 25;
+/// four seconds (`hex_wfc::kinetic::PLUMB_TICKS`), as in `wfc_kinetic_lab`. Five plumbs a
+/// full charge, lowered from 25 with [`KINETIC_SHOT_COST`].
+pub const PLUMB_SHOT_COST: u32 = 18;
 
 /// Charge restored per actor beat at a powered recharge station.
 pub const RECHARGE_PER_BEAT: u32 = 25;
