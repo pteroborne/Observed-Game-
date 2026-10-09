@@ -359,3 +359,15 @@ pass **2,871 / zero failures / 44 ignored**, across 297 targets. Static native
 comparisons preserve pose/content and physical census; the before/after workload
 reports and failed Desktop budget checks are retained. Moving-camera/human,
 Deck/LAN and complete extended instrumentation acceptance remain open.
+
+### Playtest markers and recheck script — 2026-10-09
+
+The 2026-10-07 report could not locate either defect because the game recorded no
+seed, tick or pose. **F8** in a match now saves a numbered screenshot and JSON record
+under the config directory's `playtest_markers/session-<unix>/`: build and input
+versions, simulation content hash, seed, tick, the viewed body's place, cell, cell
+revision and pose, the camera, every major Guardian's feet, status and distance, and
+the last 300 real frame times. It only reads the runtime, so it changes no simulation,
+digest or LAN identity. The [recheck checklist](../playtests/2026-10-09-recheck-checklist.md)
+turns the open trust, place-recognition, pacing and frame-feel gates into the session
+script. Neither closes a gate until a human session is recorded.

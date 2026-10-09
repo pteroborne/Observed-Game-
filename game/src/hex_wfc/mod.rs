@@ -31,6 +31,7 @@ mod observer;
 pub(crate) mod overlay;
 mod pad;
 mod perf;
+mod playtest_marker;
 mod power;
 mod prison_gate;
 mod sensors;
@@ -59,6 +60,7 @@ impl Plugin for HexWfcPlugin {
     fn build(&self, app: &mut App) {
         ambience::configure(app);
         perf::configure(app);
+        playtest_marker::configure(app);
         view::cistern::install(app);
         view::chargeworks::install(app);
         view::rain::install(app);
