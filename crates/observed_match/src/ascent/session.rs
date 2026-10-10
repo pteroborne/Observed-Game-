@@ -224,6 +224,27 @@ impl AscentSession {
         player: PlayerId,
         command: ArchitectCommand,
     ) -> Option<Refusal> {
+        self.architect_refusal_after(player, command, false)
+    }
+
+    /// As [`Self::architect_refusal`], as if the seat's cooldown had run out: where a card
+    /// *could* go, which a desk shows through its recharge rather than hiding every target
+    /// for five seconds after each play. A play is still judged by `architect_refusal`.
+    pub fn architect_refusal_when_ready(
+        &self,
+        player: PlayerId,
+        command: ArchitectCommand,
+    ) -> Option<Refusal> {
+        self.architect_refusal_after(player, command, true)
+    }
+
+    fn architect_refusal_after(
+        &self,
+        player: PlayerId,
+        command: ArchitectCommand,
+        ready: bool,
+    ) -> Option<Refusal> {
+        let cooldown = |cooldown: u32| if ready { 0 } else { cooldown };
         let Some(seat) = self.seats.get(&player) else {
             return Some(Refusal::UnknownSeat);
         };
@@ -231,9 +252,22 @@ impl AscentSession {
             Role::Rogue => match self.rogue_hands.get(&player) {
                 Some(hand) => self
                     .sim
-                    .refusal_in_context(command, &hand.deck, hand.cooldown, &self.sim.known)
+                    .refusal_in_context(
+                        command,
+                        &hand.deck,
+                        cooldown(hand.cooldown),
+                        &self.sim.known,
+                    )
                     .map(Refusal::Architect),
-                None => self.sim.refusal(command).map(Refusal::Architect),
+                None => self
+                    .sim
+                    .refusal_in_context(
+                        command,
+                        &self.sim.deck,
+                        cooldown(self.sim.cooldown),
+                        &self.sim.known,
+                    )
+                    .map(Refusal::Architect),
             },
             Role::Architect(team) => {
                 let hand = &self.hands[&team];
@@ -248,7 +282,7 @@ impl AscentSession {
                 }
                 let known = &self.sim.team_knowledge[&team].discovered_cells;
                 self.sim
-                    .refusal_in_context(command, &hand.deck, hand.cooldown, known)
+                    .refusal_in_context(command, &hand.deck, cooldown(hand.cooldown), known)
                     .map(Refusal::Architect)
             }
             _ => Some(Refusal::WrongRole),

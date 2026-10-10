@@ -6,7 +6,9 @@
 //! numbers whether or not anyone pressed F8. Paused time does not advance the match, so
 //! the report carries real elapsed seconds beside its tick counts.
 //!
-//! Spectated and captured matches have no human playing and write nothing.
+//! Spectated and captured matches have no human playing and write nothing. Closing the
+//! window mid-match writes the report too (`write_on_app_exit`): the 2026-10-10
+//! playtest's Architect match ended that way and left none.
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -29,6 +31,8 @@ pub(super) struct MatchPacing {
     /// Real seconds since the match's first tick, pauses included.
     wall_seconds: f64,
     human: bool,
+    /// Already written: a closed window writes it before the match's own exit could.
+    written: bool,
 }
 
 #[derive(Serialize)]
@@ -76,7 +80,8 @@ pub(super) struct ArchitectReport {
 pub(super) fn configure(app: &mut App) {
     app.init_resource::<MatchPacing>()
         .add_systems(OnEnter(GameState::HexWfc), reset)
-        .add_systems(OnExit(GameState::HexWfc), write_report);
+        .add_systems(OnExit(GameState::HexWfc), write_report)
+        .add_systems(Last, write_on_app_exit.run_if(in_state(GameState::HexWfc)));
 }
 
 /// After `sim::step_runtime`, in the same fixed step.
@@ -104,13 +109,25 @@ fn reset(mut pacing: ResMut<MatchPacing>) {
     *pacing = MatchPacing::default();
 }
 
+/// The app is closing mid-match, so the match will never exit: write its report now.
+fn write_on_app_exit(
+    mut exits: MessageReader<AppExit>,
+    pacing: ResMut<MatchPacing>,
+    session: ResMut<super::playtest_marker::MarkerSession>,
+) {
+    if exits.read().next().is_some() {
+        write_report(pacing, session);
+    }
+}
+
 fn write_report(
-    pacing: Res<MatchPacing>,
+    mut pacing: ResMut<MatchPacing>,
     mut session: ResMut<super::playtest_marker::MarkerSession>,
 ) {
-    if !pacing.human || pacing.ledger.bodies.is_empty() {
+    if !pacing.human || pacing.written || pacing.ledger.bodies.is_empty() {
         return;
     }
+    pacing.written = true;
     let report = report(&pacing);
     let Some(directory) = session.directory() else {
         return;
@@ -252,6 +269,22 @@ mod tests {
             let value: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
             assert_eq!(value["local_role"], "observer");
             assert_eq!(value["bodies"].as_array().map(Vec::len), Some(2));
+        });
+    }
+
+    /// Closing the window mid-match writes the report once, and the match's own exit,
+    /// should it follow, does not write it again.
+    #[test]
+    fn closing_the_window_writes_the_report_once() {
+        with_config_dir("closed", |root| {
+            let mut world = world_with_ascent();
+            world.init_resource::<Messages<AppExit>>();
+            world.run_system_once(observe).expect("observe runs");
+            world.write_message(AppExit::Success);
+            world.run_system_once(write_on_app_exit).expect("exit runs");
+            assert_eq!(reports(root).len(), 1);
+            world.run_system_once(write_report).expect("report runs");
+            assert_eq!(reports(root).len(), 1, "written once");
         });
     }
 

@@ -51,7 +51,7 @@ type Panel<'w, 's> = Query<
 pub(super) fn sync(
     desk: Res<ArchitectDesk>,
     runtime: Res<HexWfcRuntime>,
-    art: Res<CardArt>,
+    (art, fit): (Res<CardArt>, Option<Res<super::fit::HandFit>>),
     mut lines: Lines,
     mut cards: Cards,
     (mut card_lines, slots, parents): (CardLines, Query<&Slot>, Query<&ChildOf>),
@@ -79,6 +79,12 @@ pub(super) fn sync(
         )
     });
     let playable = desk.aimed.is_some() && refusal == Some(None);
+    let floors = rules.world.config.levels;
+    let fit_of = |index: usize| fit.as_ref().and_then(|fit| fit.cards.get(index));
+    // Somewhere else the card in hand fits, for the GO TO button.
+    let elsewhere = lifted
+        .and_then(|(index, _)| fit_of(index))
+        .and_then(|fit| fit.nearest_other(desk.floor));
     for (line, mut text, mut tint) in &mut lines {
         let (said, role) = match line {
             // By a Guardian or a sensor.
@@ -256,6 +262,13 @@ pub(super) fn sync(
                 },
                 Role::Muted,
             ),
+            Line::CardFits => match lifted {
+                Some((index, _)) => {
+                    let (said, here) = super::fit::badge(fit_of(index), desk.floor, floors);
+                    (said, if here { Role::Valid } else { Role::Text })
+                }
+                None => (String::new(), Role::Muted),
+            },
             Line::Verdict => match refusal {
                 None => ("Point at a cell to aim.".to_owned(), Role::Muted),
                 Some(None) if desk.aimed.is_none() => {
@@ -306,6 +319,10 @@ pub(super) fn sync(
                 .map_or("any floor", |district| district.label())
                 .to_ascii_uppercase(),
             CardLine::Detail => words::card_detail(card.kind).to_owned(),
+            CardLine::Fit => {
+                let index = slot.map_or(0, |slot| slot.0);
+                super::fit::badge(fit_of(index), desk.floor, floors).0
+            }
         };
         if **text != said {
             **text = said;
@@ -337,6 +354,9 @@ pub(super) fn sync(
             // PLAY lights amber only when there is a play the rules would take.
             DeskButton::Play if playable => (Role::Selected, Role::Selected),
             DeskButton::Play => (Role::Card, Role::Border),
+            // Muted while there is nowhere else to go.
+            DeskButton::GoToFit if elsewhere.is_none() => (Role::Card, Role::Card),
+            DeskButton::GoToFit => (Role::Selected, Role::Selected),
             _ if hot => (Role::Hover, Role::Muted),
             _ => (Role::Card, Role::Border),
         };

@@ -28,8 +28,9 @@ pub(super) const TOP_BAR: f32 = 56.0;
 pub(super) const PANEL_WIDTH: f32 = 250.0;
 pub(super) const CARD_PANEL_WIDTH: f32 = 270.0;
 pub(super) const GAP: f32 = 16.0;
-// Reserve three detail lines so Station copy stays above the control strip.
-const CARD: Vec2 = Vec2::new(176.0, 212.0);
+// Reserve three detail lines so Station copy stays above the control strip, and one
+// more for where the card fits (`fit::badge`).
+const CARD: Vec2 = Vec2::new(176.0, 230.0);
 /// Under the cards: the line of controls.
 const STRIP: f32 = 28.0;
 pub(super) const HAND_HEIGHT: f32 = CARD.y + STRIP + 14.0;
@@ -57,6 +58,8 @@ pub(super) enum Line {
     CardDistrict,
     CardWhere,
     Verdict,
+    /// Where the card in hand fits, across every floor (`fit`).
+    CardFits,
 }
 
 /// Part of the desk only a team's Architect has: taken out at the Rogue board.
@@ -73,6 +76,8 @@ pub(super) enum CardLine {
     Name,
     District,
     Detail,
+    /// Where it fits: this floor, others, or not yet anywhere (`fit::badge`).
+    Fit,
 }
 
 /// What a desk button does; `input` acts on the press.
@@ -80,6 +85,10 @@ pub(super) enum CardLine {
 pub(super) enum DeskButton {
     FloorDown,
     FloorUp,
+    /// To the nearest floor the card in hand fits on (`fit`).
+    GoToFit,
+    /// To the floor the team's Observers are on.
+    Observers,
     TurnLeft,
     TurnRight,
     Play,
@@ -163,6 +172,11 @@ fn label(text: &str, size: f32, role: Role) -> impl Bundle {
 
 /// A bordered button saying `text`.
 fn button(parent: &mut ChildSpawnerCommands, action: DeskButton, grow: bool) {
+    button_sized(parent, action, grow, 13.0);
+}
+
+/// As [`button`], its label `size` pixels high.
+fn button_sized(parent: &mut ChildSpawnerCommands, action: DeskButton, grow: bool, size: f32) {
     let text = super::words::button_label(action, false);
     parent
         .spawn((
@@ -180,7 +194,7 @@ fn button(parent: &mut ChildSpawnerCommands, action: DeskButton, grow: bool) {
             BorderColor::all(color(Role::Border)),
         ))
         .with_children(|button| {
-            let mut text = button.spawn((ButtonLabel(action), label(text, 13.0, Role::Text)));
+            let mut text = button.spawn((ButtonLabel(action), label(text, size, Role::Text)));
             if action == DeskButton::Play {
                 text.insert(PlayLabel);
             }
@@ -233,10 +247,12 @@ fn top_bar(root: &mut ChildSpawnerCommands) {
             ..default()
         })
         .with_children(|switcher| {
-            button(switcher, DeskButton::FloorDown, false);
+            // Large enough to be found: the 2026-10-10 playtest's Architect did not see
+            // there was a way between floors at all.
+            button_sized(switcher, DeskButton::FloorDown, false, 16.0);
             switcher.spawn((
                 Line::Floor,
-                label("", 13.0, Role::Text),
+                label("", 15.0, Role::Text),
                 TextLayout::justify(Justify::Center),
                 Node {
                     min_width: px(220),
@@ -244,7 +260,7 @@ fn top_bar(root: &mut ChildSpawnerCommands) {
                     ..default()
                 },
             ));
-            button(switcher, DeskButton::FloorUp, false);
+            button_sized(switcher, DeskButton::FloorUp, false, 16.0);
         });
         bar.spawn(Node {
             width: px(PANEL_WIDTH - 48.0),
@@ -274,6 +290,7 @@ fn side_panel(root: &mut ChildSpawnerCommands) {
         panel.spawn((Line::Heading, label("THE TEAM", 12.0, Role::Muted)));
         panel.spawn((Line::Observers, label("", 13.0, Role::Text)));
         panel.spawn((Line::Pressure, label("", 12.0, Role::Guardian)));
+        button(panel, DeskButton::Observers, false);
         // A team's alone: its eyes and its requests. The Rogue board has neither.
         panel
             .spawn((
@@ -389,6 +406,7 @@ fn hand(root: &mut ChildSpawnerCommands, art: &CardArt) {
                     },
                 ));
                 card.spawn((CardLine::Detail, label("", 11.0, Role::Muted)));
+                card.spawn((CardLine::Fit, label("", 11.0, Role::Valid)));
             });
         }
     });
@@ -441,6 +459,8 @@ fn card_panel(root: &mut ChildSpawnerCommands, art: &CardArt) {
         ));
         panel.spawn((Line::CardWhere, label("", 13.0, Role::Muted)));
         panel.spawn((Line::Verdict, label("", 15.0, Role::Valid)));
+        panel.spawn((Line::CardFits, label("", 13.0, Role::Text)));
+        button(panel, DeskButton::GoToFit, false);
         panel
             .spawn(Node {
                 column_gap: px(8),

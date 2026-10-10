@@ -260,6 +260,7 @@ mod cards;
 mod desk;
 mod eyes;
 mod feedback;
+mod fit;
 mod input;
 mod overlay;
 mod pad;
@@ -297,7 +298,8 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         feedback::sounds,
         stack::draw,
         cards::sync,
-        readout::sync,
+        // Grouped: the system tuple's limit, and the scan feeds the readout.
+        (fit::scan, readout::sync).chain(),
         readout::prompts,
     )
         .chain()
@@ -314,6 +316,7 @@ pub(super) fn cleanup(mut commands: Commands) {
     commands.remove_resource::<stack::Stack>();
     commands.remove_resource::<cards::CardArt>();
     commands.remove_resource::<building::Building>();
+    commands.remove_resource::<fit::HandFit>();
 }
 
 #[cfg(test)]
@@ -333,8 +336,15 @@ fn refresh_rogue(
     }
 }
 
-fn init_building(mut commands: Commands, building: Option<Res<building::Building>>) {
+fn init_building(
+    mut commands: Commands,
+    building: Option<Res<building::Building>>,
+    fit: Option<Res<fit::HandFit>>,
+) {
     if building.is_none() {
         commands.init_resource::<building::Building>();
+    }
+    if fit.is_none() {
+        commands.init_resource::<fit::HandFit>();
     }
 }

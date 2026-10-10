@@ -126,8 +126,12 @@ pub(super) fn rogue_orders(rules: &ArchitectLab) -> String {
 #[must_use]
 pub(super) const fn button_label(action: DeskButton, pad: bool) -> &'static str {
     match (action, pad) {
-        (DeskButton::FloorDown, _) => "<   FLOOR",
-        (DeskButton::FloorUp, _) => "FLOOR   >",
+        (DeskButton::FloorDown, _) => "<  FLOOR DOWN",
+        (DeskButton::FloorUp, _) => "FLOOR UP  >",
+        (DeskButton::GoToFit, false) => "GO TO A FLOOR IT FITS   [G]",
+        (DeskButton::GoToFit, true) => "GO TO A FLOOR IT FITS",
+        (DeskButton::Observers, false) => "GO TO YOUR OBSERVERS' FLOOR   [O]",
+        (DeskButton::Observers, true) => "GO TO YOUR OBSERVERS' FLOOR",
         (DeskButton::TurnLeft, false) => "Q   TURN",
         (DeskButton::TurnLeft, true) => "LB   TURN",
         (DeskButton::TurnRight, false) => "TURN   E",

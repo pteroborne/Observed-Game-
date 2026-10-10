@@ -1,0 +1,71 @@
+# Solo playtest — 2026-10-10
+
+Will's second solo session on `main` after the 2026-10-09 fixes, one Observer match and
+one Architect match.
+
+## Observer: accepted
+
+"Observer mode is looking good, and I think is in a good place right now! I didn't
+have any issues with it, thought it all looked, sounded, felt great." The Observer match
+reached floor 5 in 5.4 minutes before its one catch decided it (pacing report, seed
+`1791613829828615629`). The 2026-10-09 fixes to the ceiling, distant flicker, minor
+Guardian, anchor and kinetic tool met no complaint.
+
+## Architect: runs, but "I didn't feel like I could do anything useful"
+
+The desk now appears (the 2026-10-09 fix). The match left no pacing report: the report
+was written only on leaving the match, and closing the window skips that. Findings:
+
+1. **Most cards could not be played, or it was unclear how.** A tile card's target must
+   be known to the team, not currently watched, in the card's district, and attached to
+   built space. Known-but-unwatched cells are a thin band behind the Observers, and a
+   random district on each card leaves most of a hand without a legal target.
+2. **The board shows only what the Observers have discovered.** Will had imagined the
+   whole board, so the Architect could build ahead of the team.
+3. **No visible way to change floors.** The "< FLOOR" / "FLOOR >" buttons and the
+   clickable "THE CLIMB" stack exist, so this is a discoverability failure.
+4. **District-specific draws** would matter less if cards were easier to play or to
+   get rid of.
+
+## Decisions
+
+Chosen with Will:
+
+- **Blueprints, not cameras.** The Architect sees the whole building's structure on
+  every floor and may build anywhere unwatched. Guardians, sensors and rivals stay
+  visible only where the team sees them. This amends section 2 of
+  [the design](../architect_ascent_design.md), "Team knowledge".
+- **District-free tiles and a cheap discard.** Ordinary tile cards take the district of
+  the floor they are played on. Wonders and special rooms stay district cards. One card
+  may be discarded and replaced at the cost of the ordinary placement cooldown. The
+  requisition remains the emergency whole-hand redraw.
+- **Order:** placement clarity and floor controls first (presentation only), then the
+  card rules, then blueprint visibility.
+
+## Implementation
+
+Recorded below as each step lands.
+
+### 1. Placement clarity and floor controls
+
+- **Where each card fits.** Every card in hand is checked against the team's known
+  cells, on every floor and at every rotation, one card and one floor a frame
+  (`architect::fit`). Its badge reads "FITS ON THIS FLOOR", "FITS ON FLOORS 2, 5" or
+  "NO FIT YET ANYWHERE". A rescan keeps the settled answer standing, so badges do not
+  flicker. The card panel repeats the line, and **GO TO A FLOOR IT FITS [G]** takes
+  the board to the nearest one.
+- **Rings for every rotation.** Bright rings mark where the card fits as turned, dim
+  rings where it fits only turned. Aiming at a dim one turns the card to the nearest
+  rotation that fits.
+- **Through the recharge.** Rings and badges ask the rules as if the seat were ready
+  (`AscentSession::architect_refusal_when_ready`), so they no longer vanish for five
+  seconds after every play. The PLAY verdict still says when the seat is recharging.
+- **Floors.** The switcher's buttons are larger and say **FLOOR DOWN** / **FLOOR UP**.
+  **GO TO YOUR OBSERVERS' FLOOR [O]** joins the side panel.
+- **Pacing on close.** Closing the window mid-match now writes the match's pacing report,
+  once. Tests no longer write pacing reports into the player's own config folder.
+
+A legality check costs about 40 ns on the fast path (measured: a production facility's
+opening hand, 12,240 checks on floor 1 in 0.5 ms). At match start the team knows so
+little that none of those 12,240 is legal, which is the playtest's experience in
+numbers.

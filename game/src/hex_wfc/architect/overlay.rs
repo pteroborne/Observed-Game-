@@ -1,12 +1,14 @@
 //! The play being made, over the board: a ring on every cell the card in hand can be
-//! played on at this rotation, and on the cell the play is about - aimed at, or under the
+//! played on at this rotation, a dim one where it fits only turned (aiming there turns
+//! it, `input::turn_to_fit`), and on the cell the play is about - aimed at, or under the
 //! cursor - an amber ring if the rules would take it and a red one if not, with the lab's
 //! amber ghost of the actual tile standing there, turned as it would be played. A cursor
 //! that has left the aim wears a plain ring of its own. Rebuilt when the card, the
 //! rotation, the aim or the cell changes.
 //!
-//! Nothing here decides legality: the rings are the rules' own answers
-//! (`AscentSession::architect_refusal`) for this seat.
+//! Nothing here decides legality: the rings are the rules' own answers for this seat,
+//! asked as if it were ready (`AscentSession::architect_refusal_when_ready`), so they
+//! stay up through the recharge after a play.
 
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
@@ -14,7 +16,6 @@ use std::hash::{Hash, Hasher};
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use observed_hex::{HexCoord, hex_origin};
-use observed_match::ascent::sim::ArchitectCommand;
 use observed_style::architect::{Role, color};
 
 use super::ArchitectDesk;
@@ -93,16 +94,13 @@ pub(super) fn draw(
     let Some(knowledge) = desk.knowledge(rules) else {
         return;
     };
-    let legal = legal_targets(
-        ascent,
-        &desk,
-        card.id,
-        knowledge
-            .cells
-            .keys()
-            .copied()
-            .filter(|cell| cell.level == desk.floor),
-    );
+    let on_floor: Vec<HexCoord> = knowledge
+        .cells
+        .keys()
+        .copied()
+        .filter(|cell| cell.level == desk.floor)
+        .collect();
+    let legal = legal_targets(ascent, &desk, card.id, on_floor.iter().copied());
     let valid = materials.add(signal(Role::Valid));
     for &cell in &legal {
         commands.spawn((
@@ -113,6 +111,22 @@ pub(super) fn draw(
             Transform::from_translation(on_deck(cell, 0.15)),
             layer.clone(),
         ));
+    }
+    // Where it fits only turned: dim, so the bright rings stay the answer for this turn.
+    let turned = materials.add(signal(Role::Muted));
+    for &cell in on_floor.iter().filter(|cell| !legal.contains(cell)) {
+        if super::fit::rotations(card.kind)
+            .any(|rotation| super::fit::takes(ascent, &desk, card.id, cell, rotation))
+        {
+            commands.spawn((
+                BoardOverlay,
+                DespawnOnExit(GameState::HexWfc),
+                Mesh3d(board.thin_ring.clone()),
+                MeshMaterial3d(turned.clone()),
+                Transform::from_translation(on_deck(cell, 0.15)),
+                layer.clone(),
+            ));
+        }
     }
     // The cursor, when it has left the aim: a plain ring, the aim still standing.
     if let (Some(aimed), Some(hovered)) = (desk.aimed, desk.hovered)
@@ -187,18 +201,6 @@ fn legal_targets(
     cells: impl Iterator<Item = HexCoord>,
 ) -> BTreeSet<HexCoord> {
     cells
-        .filter(|&target| {
-            ascent
-                .session()
-                .architect_refusal(
-                    desk.seat,
-                    ArchitectCommand::Play {
-                        card,
-                        target,
-                        rotation: desk.rotation,
-                    },
-                )
-                .is_none()
-        })
+        .filter(|&target| super::fit::takes(ascent, desk, card, target, desk.rotation))
         .collect()
 }

@@ -51,6 +51,12 @@ impl MarkerSession {
     /// This launch's directory, created if it does not exist yet. `None`, with a warning,
     /// when it cannot be created.
     pub(super) fn directory(&mut self) -> Option<PathBuf> {
+        // Tests that run whole matches would otherwise write into the player's own
+        // config folder: only a test that chose a folder of its own may write.
+        #[cfg(test)]
+        if crate::settings::TEST_CONFIG_DIR.with(|path| path.borrow().is_none()) {
+            return None;
+        }
         let directory = self
             .directory
             .get_or_insert_with(|| {

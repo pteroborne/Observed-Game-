@@ -43,7 +43,7 @@ pub(super) fn input(
     buttons: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window>,
     board: Res<Board>,
-    runtime: Res<HexWfcRuntime>,
+    (runtime, fit): (Res<HexWfcRuntime>, Option<Res<super::fit::HandFit>>),
     mut desk: ResMut<ArchitectDesk>,
     (cards, controls): DeskPresses,
     (overlay, capture, mut last_cursor): (
@@ -132,6 +132,21 @@ pub(super) fn input(
         let floor = (desk.floor + 1).min(levels.saturating_sub(1));
         desk.look_at(floor);
     }
+    // To a floor the card in hand fits on, and to the team's Observers (`fit`).
+    if keys.just_pressed(KeyCode::KeyG) || pressed(DeskButton::GoToFit) {
+        let elsewhere = desk
+            .selected
+            .and_then(|index| fit.as_ref()?.cards.get(index))
+            .and_then(|card| card.nearest_other(desk.floor));
+        if let Some(floor) = elsewhere {
+            desk.look_at(floor);
+        }
+    }
+    if (keys.just_pressed(KeyCode::KeyO) || pressed(DeskButton::Observers))
+        && let Some(floor) = observers_floor(&runtime, &desk)
+    {
+        desk.look_at(floor);
+    }
     if keys.just_pressed(KeyCode::KeyR) && !desk.rogue {
         desk.pending = Some(ArchitectCommand::Requisition);
     }
@@ -182,10 +197,41 @@ pub(super) fn input(
         && let Some(cell) = desk.hovered
     {
         confirm |= desk.click_cell(cell);
+        turn_to_fit(&mut desk, ascent, hand, cell);
     }
     if confirm {
         confirm_play(&mut desk, &runtime);
     }
+}
+
+/// Turn the card in hand to fit `cell` when it fits there only turned: the nearest
+/// rotation the rules would take. A card that fits as it is stays as it is.
+fn turn_to_fit(
+    desk: &mut ArchitectDesk,
+    ascent: &observed_match::ascent::facility::AscentRules,
+    hand: super::HandView,
+    cell: observed_hex::HexCoord,
+) {
+    let Some(card) = desk.selected.and_then(|index| hand.deck.hand.get(index)) else {
+        return;
+    };
+    if let Some(rotation) = super::fit::fitting_rotation(ascent, desk, *card, cell, desk.rotation) {
+        desk.rotation = rotation;
+    }
+}
+
+/// The floor the team's Observers are on: the lowest, among those still in the facility.
+fn observers_floor(runtime: &HexWfcRuntime, desk: &ArchitectDesk) -> Option<u8> {
+    let rules = runtime.ascent.as_ref()?.rules();
+    rules
+        .observers
+        .values()
+        .filter(|observer| {
+            observer.team == desk.team
+                && observer.state == observed_match::ascent::sim::ObserverState::Active
+        })
+        .map(|observer| observer.cell.level)
+        .min()
 }
 
 /// Send the play aimed, if the rules would take it; otherwise keep it, with their reason.
