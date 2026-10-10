@@ -1,10 +1,15 @@
-//! The play being made, over the board: a ring on every cell the card in hand can be
+//! The play being made, over the board: a ring on each cell the card in hand can be
 //! played on at this rotation, a dim one where it fits only turned (aiming there turns
 //! it, `input::turn_to_fit`), and on the cell the play is about - aimed at, or under the
 //! cursor - an amber ring if the rules would take it and a red one if not, with the lab's
 //! amber ghost of the actual tile standing there, turned as it would be played. A cursor
 //! that has left the aim wears a plain ring of its own. Rebuilt when the card, the
 //! rotation, the aim or the cell changes.
+//!
+//! A card that fits a handful of cells rings them all. One that fits most of a floor, as
+//! ordinary tiles do with the blueprints, rings only those within [`REACH`] of the cursor:
+//! a ring on every cell said nothing and turned the board into a sea of them, where a
+//! board game lights only the spaces near the piece in hand.
 //!
 //! Nothing here decides legality: the rings are the rules' own answers for this seat,
 //! asked as if it were ready (`AscentSession::architect_refusal_when_ready`), so they
@@ -15,7 +20,7 @@ use std::hash::{Hash, Hasher};
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
-use observed_hex::{HexCoord, hex_origin};
+use observed_hex::{HexCoord, hex_origin, lateral_distance};
 use observed_match::ascent::sim::CardKind;
 use observed_style::architect::{Role, color};
 
@@ -29,6 +34,11 @@ use crate::hex_wfc::sim::HexWfcRuntime;
 
 #[derive(Component)]
 pub(super) struct BoardOverlay;
+
+/// A card with no more targets than this on the floor has every one ringed.
+const SPARSE: usize = 24;
+/// How far from the cursor the rings of a card that fits widely reach, in cells.
+const REACH: u32 = 3;
 
 /// The rings last asked for, and what they were asked for.
 #[derive(Default)]
@@ -147,8 +157,13 @@ pub(super) fn draw(
         };
     }
     let legal = &rings.legal;
+    let cursor = desk.hovered.or(desk.aimed);
+    let shown = |cell: &&HexCoord| {
+        legal.len() + rings.turned.len() <= SPARSE
+            || cursor.is_some_and(|at| lateral_distance(at, **cell) <= REACH)
+    };
     let valid = materials.add(signal(Role::Valid));
-    for &cell in legal {
+    for &cell in legal.iter().filter(shown) {
         commands.spawn((
             BoardOverlay,
             DespawnOnExit(GameState::HexWfc),
@@ -160,7 +175,7 @@ pub(super) fn draw(
     }
     // Where it fits only turned: dim, so the bright rings stay the answer for this turn.
     let turned = materials.add(signal(Role::Muted));
-    for &cell in &rings.turned {
+    for &cell in rings.turned.iter().filter(shown) {
         commands.spawn((
             BoardOverlay,
             DespawnOnExit(GameState::HexWfc),

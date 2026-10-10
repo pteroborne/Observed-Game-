@@ -117,4 +117,32 @@ numbers.
   force a refusal now uses a cell outside the building.
 - Amended in section 2 of [the design](../architect_ascent_design.md).
 
-The board now shows a whole floor, so each cell is small; aiming may want zoom.
+### 4. A board, not a sea of tiles
+
+Will, after step 3: the board "looks like an overwhelming sea of dull tiles"; take
+inspiration from board games. Every cell was the same beige and, with the blueprints, a
+legal ring stood on nearly every one. Board games give the eye a hierarchy, so the desk
+borrows four of their habits ([before](../evidence/architect_2026_10_10/desk-blueprints.png),
+[after](../evidence/architect_2026_10_10/desk-board-game.png),
+[aiming](../evidence/architect_2026_10_10/desk-board-game-play.png)):
+
+- **Revealed and unrevealed, like a dungeon crawler's tiles.** What the team has walked
+  is painted in the district's concrete. The rest of the building is drawn as its plan:
+  drafting-paper blue, walls cut down to linework (`Tone::Plan`,
+  `observed_style::architect::plan`). Room floors are lifted and warmed out of the halls
+  that join them, in the plan as in the territory (`room_floor`).
+- **Pieces and tokens.** Observers and visible Guardians stand on bases in their colours.
+  A floor's generator is a stacked gold token, with a bolt while the floor has power.
+  A station is a cyan plinth, grey while its floor is dark. The summit flies a green flag
+  (`architect::tokens`). The key says so.
+- **Light the spaces near the piece in hand.** A card that fits at most 24 cells has
+  every one ringed. One that fits most of a floor rings only those within three cells of
+  the cursor.
+- **The action at the centre of the table.** The board frames the team's ground (walked
+  cells, Observers and this Architect's builds) with four cells about it to build into.
+  **Z**, or the mouse wheel, frames the whole floor and back. A floor with no team
+  ground is framed whole.
+
+Guardian pieces now move with their Guardians. The marks were redrawn only when the set
+of visible Guardians or the Observers' cells changed, so one that walked on while still
+in sight of Observers standing still left its pyramid behind.

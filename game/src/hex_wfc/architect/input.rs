@@ -6,6 +6,7 @@
 //! would take it; otherwise the desk shows why not and nothing is sent. Either way the
 //! rules decide on the tick.
 
+use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 use observed_match::ascent::sim::ArchitectCommand;
 
@@ -46,12 +47,15 @@ pub(super) fn input(
     (runtime, fit): (Res<HexWfcRuntime>, Option<Res<super::fit::HandFit>>),
     mut desk: ResMut<ArchitectDesk>,
     (cards, controls): DeskPresses,
-    (overlay, capture, mut last_cursor): (
+    (overlay, capture, mut last_cursor, mut wheel): (
         Res<MatchOverlayState>,
         Res<UiInputCapture>,
         Local<Option<Vec2>>,
+        MessageReader<MouseWheel>,
     ),
 ) {
+    // The wheel's turns are read every frame, so none left over from elsewhere zoom later.
+    let scrolled: f32 = wheel.read().map(|turn| turn.y).sum();
     // Looking through an Observer's eyes, the desk hears nothing (`eyes`).
     if !desk_live(&overlay, &capture) || desk.eyes.is_some() {
         return;
@@ -154,6 +158,14 @@ pub(super) fn input(
         let discard = ArchitectCommand::Discard { card: card.id };
         let refusal = ascent.session().architect_refusal(desk.seat, discard);
         desk.settle(discard, refusal);
+    }
+    // Zoom: Z between the team's ground and the whole floor, or the wheel, out and in.
+    if keys.just_pressed(KeyCode::KeyZ) {
+        desk.whole_floor = !desk.whole_floor;
+    } else if scrolled < 0.0 && !over_the_ui {
+        desk.whole_floor = true;
+    } else if scrolled > 0.0 && !over_the_ui {
+        desk.whole_floor = false;
     }
     if keys.just_pressed(KeyCode::KeyR) && !desk.rogue {
         desk.pending = Some(ArchitectCommand::Requisition);

@@ -46,6 +46,9 @@ pub(crate) struct ArchitectDesk {
     pub aimed: Option<HexCoord>,
     /// The floor the board shows.
     pub floor: u8,
+    /// Whether the board frames the whole floor rather than the team's ground on it and
+    /// the cells around it (Z, or the wheel: `board::frame`).
+    pub whole_floor: bool,
     /// Where a controller's cursor stands on the floor in view, in plan metres, while a
     /// controller is pointing rather than the mouse.
     pub pad_cursor: Option<Vec2>,
@@ -250,6 +253,7 @@ impl ArchitectDesk {
             hovered: None,
             aimed: None,
             floor,
+            whole_floor: false,
             pad_cursor: None,
             pad: false,
             eyes: None,
@@ -275,6 +279,7 @@ mod pick;
 mod readout;
 mod requests;
 mod stack;
+mod tokens;
 mod words;
 
 /// The desk's systems, in order: build, read the player, frame, draw.

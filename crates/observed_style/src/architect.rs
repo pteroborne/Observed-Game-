@@ -98,6 +98,25 @@ pub fn surface(register: observed_content::ArchitectureRegister, floor: bool) ->
     )
 }
 
+/// A room's floor: the district's concrete lifted and warmed, so rooms stand out of the
+/// halls that join them the way a board game's terrain types stand apart.
+#[must_use]
+pub fn room_floor(register: observed_content::ArchitectureRegister) -> Color {
+    surface(register, true).mix(&color(Role::Fixture), 0.22)
+}
+
+/// Structure known only from the blueprints, never walked: drafting-paper blue, floors
+/// deep and walls pale, so the team's territory reads as painted tiles and the rest of
+/// the building as a plan.
+#[must_use]
+pub fn plan(floor: bool) -> Color {
+    if floor {
+        Color::srgb(0.060, 0.135, 0.225)
+    } else {
+        Color::srgb(0.27, 0.45, 0.60)
+    }
+}
+
 /// Linear vertex multiplier for a sawn wall cap; walkable floors stay brighter.
 pub const CUT_SURFACE_MULTIPLIER: [f32; 4] = [0.18, 0.20, 0.21, 1.0];
 

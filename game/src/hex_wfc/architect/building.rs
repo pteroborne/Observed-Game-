@@ -8,11 +8,13 @@
 //! (`observed_style::architect::surface`), with the cut tops of walls dark so the floors
 //! read first.
 //!
-//! **As remembered, never as it is.** A cell the team remembers exactly as it now stands
-//! is drawn from the live geometry; a cell that has changed since the team saw it is
-//! projected from the placement it remembers (`project_hypothetical_cell`). The board can
-//! show the Architect nothing the team has not seen, including that something changed.
-//! Cells the team can see now are drawn clear; cells it only remembers are hazed.
+//! **Territory and plan.** The desk draws from the blueprints (2026-10-10): every placed
+//! cell, as it stands. Like the revealed and unrevealed rooms of a dungeon board game,
+//! what the team has walked is painted - the district's concrete, rooms lifted and warmed
+//! out of the halls that join them, clear where the team is looking now - and the rest of
+//! the building is drawn as its plan, in drafting-paper blue. At the Rogue's board, or
+//! before the first blueprint, a cell that has changed since the team saw it is projected
+//! from the placement it remembers (`project_hypothetical_cell`).
 //!
 //! The floor in view is drawn with the two below it as hazed context decks, so the climb
 //! is under the board rather than only beside it.
@@ -27,7 +29,7 @@ use observed_content::ArchitectureRegister;
 use observed_facility::hex_wfc::HexPlacement;
 use observed_hex::{HexCoord, TILE_LEVEL_HEIGHT, hex_origin};
 use observed_match::hex_wfc::{HexPiecePart, HexStructurePiece, project_hypothetical_cell};
-use observed_style::architect::{CUT_SURFACE_MULTIPLIER, Role, hazed, surface};
+use observed_style::architect::{CUT_SURFACE_MULTIPLIER, Role, hazed, plan, room_floor, surface};
 use observed_style::iso::{HullRegion, detent_bearing, hull_region};
 use observed_traversal::{ColliderShape, ConvexRenderMesh};
 
@@ -44,30 +46,41 @@ const CONTEXT_FLOORS: u8 = 2;
 /// room is open to the camera and its doorways still read.
 const WALL_CAP: f32 = 2.6;
 const NEAR_WALL_CAP: f32 = 1.5;
+/// A plan's walls, as a share of a painted tile's: drawn, so its rooms and halls keep their
+/// shape, but low, so the plan stays quieter than the territory the team has walked.
+const PLAN_WALLS: f32 = 0.3;
 
-/// How a cell is drawn: clear where the team is looking, hazed where it only remembers,
-/// and further hazed a floor or two below the one in view.
+/// How a cell is drawn: clear where the team is looking, dimmed where it has walked, as a
+/// plan where only the blueprints know it, and hazed a floor or two below the one in view.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum Tone {
     Seen,
     Remembered,
+    Plan,
     Below(u8),
 }
 
 impl Tone {
     /// The material a tile's floors (`floor`) or walls take in this tone, as the lab
-    /// shades them: lit concrete in view, the same concrete dimmed where only remembered
-    /// (dimmed rather than hazed, so its district's hue survives), and a flat unlit
-    /// silhouette in the context colour a floor or two below.
-    fn material(self, register: ArchitectureRegister, floor: bool) -> StandardMaterial {
-        let lit = |gain: f32| StandardMaterial {
-            base_color: Color::LinearRgba(surface(register, floor).to_linear() * gain),
+    /// shades them: lit concrete in view, a room's floor warmer than a hall's, the same
+    /// concrete dimmed where only remembered (dimmed rather than hazed, so its district's
+    /// hue survives), the plan's blue where never walked, and a flat unlit silhouette in
+    /// the context colour a floor or two below.
+    fn material(self, register: ArchitectureRegister, floor: bool, room: bool) -> StandardMaterial {
+        let concrete = if floor && room {
+            room_floor(register)
+        } else {
+            surface(register, floor)
+        };
+        let lit = |base: Color, gain: f32| StandardMaterial {
+            base_color: Color::LinearRgba(base.to_linear() * gain),
             perceptual_roughness: 0.9,
             ..default()
         };
         match self {
-            Self::Seen => lit(1.0),
-            Self::Remembered => lit(0.62),
+            Self::Seen => lit(concrete, 1.0),
+            Self::Remembered => lit(concrete, 0.62),
+            Self::Plan => lit(plan(floor), if room && floor { 1.9 } else { 1.0 }),
             Self::Below(depth) => StandardMaterial {
                 base_color: hazed(
                     Role::Context,
@@ -90,7 +103,7 @@ pub(super) struct Building {
     drawn: BTreeMap<HexCoord, (Entity, u64, HexPlacement)>,
     /// The Architect's own builds that have built in, by cell and tick, so each does once.
     celebrated: BTreeSet<(HexCoord, u64)>,
-    materials: HashMap<(ArchitectureRegister, bool, Tone), Handle<StandardMaterial>>,
+    materials: HashMap<(ArchitectureRegister, bool, bool, Tone), Handle<StandardMaterial>>,
     /// The live geometry's pieces by the cell that owns them, for one generation.
     index: Option<(u32, HashMap<HexCoord, Vec<usize>>)>,
 }
@@ -149,8 +162,10 @@ pub(super) fn draw(
             Tone::Below(desk.floor - cell.level)
         } else if knowledge.visible_cells.contains(&cell) {
             Tone::Seen
-        } else {
+        } else if knowledge.discovered_cells.contains(&cell) || desk.built.contains_key(&cell) {
             Tone::Remembered
+        } else {
+            Tone::Plan
         };
         // A room is drawn whole from its anchor, which owns all its pieces.
         let owner = physical
@@ -184,7 +199,14 @@ pub(super) fn draw(
         let signature = {
             use std::hash::{Hash, Hasher};
             let mut hasher = std::hash::DefaultHasher::new();
-            (tone, as_it_is, remembered.doors, remembered.archetype).hash(&mut hasher);
+            (
+                tone,
+                as_it_is,
+                remembered.doors,
+                remembered.archetype,
+                remembered.space,
+            )
+                .hash(&mut hasher);
             if as_it_is {
                 generation.hash(&mut hasher);
             }
@@ -242,6 +264,7 @@ pub(super) fn draw(
             .get(&cell)
             .copied()
             .unwrap_or(ArchitectureRegister::ALL[0]);
+        let room = remembered.space == observed_facility::hex_wfc::HexSpace::Room;
         let root = commands
             .spawn((
                 BuiltCell,
@@ -258,13 +281,14 @@ pub(super) fn draw(
         let glow = glow.map(|role| (role, materials.add(feedback::glow_material(role))));
         let mut glows = Vec::new();
         for floor in [true, false] {
-            let Some(mesh) = cutaway_mesh(&pieces, floor, bearing) else {
+            let height = if tone == Tone::Plan { PLAN_WALLS } else { 1.0 };
+            let Some(mesh) = capped_mesh(&pieces, floor, bearing, height) else {
                 continue;
             };
             let material = building
                 .materials
-                .entry((register, floor, tone))
-                .or_insert_with(|| materials.add(tone.material(register, floor)))
+                .entry((register, floor, room, tone))
+                .or_insert_with(|| materials.add(tone.material(register, floor, room)))
                 .clone();
             let mesh = meshes.add(mesh);
             let child = commands
@@ -412,7 +436,7 @@ pub(super) fn preview_by(
 /// A tile's floors (`floor`) or walls in `register`'s concrete, lit, as a room in view.
 #[must_use]
 pub(super) fn tile_material(register: ArchitectureRegister, floor: bool) -> StandardMaterial {
-    Tone::Seen.material(register, floor)
+    Tone::Seen.material(register, floor, false)
 }
 
 /// The bearing the board is looked at from, which decides which walls are cut away.
@@ -444,6 +468,17 @@ pub(super) fn cutaway_mesh(
     pieces: &[HexStructurePiece],
     floor: bool,
     bearing: Vec2,
+) -> Option<Mesh> {
+    capped_mesh(pieces, floor, bearing, 1.0)
+}
+
+/// [`cutaway_mesh`], its walls capped `height` (0 to 1) of the usual height: a plan's
+/// walls are linework, low enough that its floors read as one quiet field.
+fn capped_mesh(
+    pieces: &[HexStructurePiece],
+    floor: bool,
+    bearing: Vec2,
+    height: f32,
 ) -> Option<Mesh> {
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut normals: Vec<[f32; 3]> = Vec::new();
@@ -493,7 +528,7 @@ pub(super) fn cutaway_mesh(
         if matches!(region, HullRegion::Perimeter) && near {
             continue;
         }
-        let cap = base + if near { NEAR_WALL_CAP } else { WALL_CAP };
+        let cap = base + height * if near { NEAR_WALL_CAP } else { WALL_CAP };
         let capped: Vec<Vec3> = world
             .iter()
             .map(|p| {

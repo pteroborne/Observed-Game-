@@ -4,7 +4,8 @@
 //! key the way `architect_lab` lights its board. The building itself - the real tiles, cut
 //! away, as remembered - is `building`'s, and the play being made over it is `overlay`'s;
 //! this module frames the board and draws the floor's marks (`BoardMark`): the team's
-//! Observers as eyes and the Guardians they can see as pyramids, contradictions, the
+//! Observers as eyes and the Guardians they can see as pyramids, each on a base in its
+//! colour, the generator, stations and summit as tokens (`tokens`), contradictions, the
 //! prison lobby and the summit as rings on the deck, deployed doors (a bar across the
 //! doorway closed, two posts open), a chevron on a stair or ramp (green up, muted down),
 //! and a dark plate on a known cell with nothing built. Rebuilt when any of them change.
@@ -32,6 +33,8 @@ const BEACON: Vec3 = Vec3::new(1.8, 20.0, 1.8);
 const SENSOR_EYE: Vec3 = Vec3::splat(2.2);
 /// How fast the board glides to a new framing: the share of the gap closed per second.
 const GLIDE: f32 = 4.0;
+/// How many cells about the team's ground the board frames, to build ahead into.
+const AROUND: u16 = 4;
 /// Above the world and the survivor map.
 const BOARD_ORDER: isize = 2;
 /// The desk the board leaves room for, in pixels: the top bar, the side panel, the hand,
@@ -65,6 +68,7 @@ pub(in crate::hex_wfc) struct Board {
     bar: Handle<Mesh>,
     eye: Handle<Mesh>,
     pyramid: Handle<Mesh>,
+    disc: Handle<Mesh>,
     pub(super) marks_signature: u64,
     pub(super) play_signature: u64,
     /// The framing and the window it was made for.
@@ -96,6 +100,7 @@ pub(super) fn setup(
         bar: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
         eye: meshes.add(Sphere::new(1.6)),
         pyramid: meshes.add(pyramid),
+        disc: meshes.add(Cylinder::new(1.0, 1.0)),
         marks_signature: 0,
         play_signature: 0,
         framing: None,
@@ -142,8 +147,14 @@ pub(super) fn setup(
     ));
 }
 
-/// Frame what the team knows of the floor in view, and ease the camera to it: over the
-/// map as the team explores, and up and down the climb as the floor changes.
+/// Frame the team's ground on the floor in view, and ease the camera to it: over the map
+/// as the team explores, and up and down the climb as the floor changes.
+///
+/// The blueprints show the whole floor, and framed whole the team's corner of it is a
+/// speck. Like a board game's table, the board centres the action: what the team has
+/// walked, its Observers and this Architect's builds, with [`AROUND`] cells about them to
+/// build into. Z or the wheel frames the whole floor (`ArchitectDesk::whole_floor`), as
+/// does a floor the team has no ground on.
 pub(super) fn frame(
     desk: Res<ArchitectDesk>,
     runtime: Res<HexWfcRuntime>,
@@ -162,21 +173,30 @@ pub(super) fn frame(
     let known = runtime.ascent.as_ref().and_then(|ascent| {
         let rules = ascent.rules();
         let knowledge = desk.knowledge(rules)?;
-        let cells = knowledge.cells.keys();
         let observers = rules
             .observers
             .values()
             .filter(|observer| desk.shows(observer, knowledge))
-            .map(|observer| &observer.cell);
-        pick::frame(
-            cells
-                .chain(observers)
-                .filter(|cell| cell.level == desk.floor)
-                .copied(),
-            desk.floor,
-            size,
-            margins,
-        )
+            .map(|observer| observer.cell);
+        let ground: Vec<HexCoord> = knowledge
+            .discovered_cells
+            .iter()
+            .chain(desk.built.keys())
+            .copied()
+            .chain(observers.clone())
+            .filter(|cell| cell.level == desk.floor)
+            .collect();
+        if desk.whole_floor || ground.is_empty() {
+            let cells = knowledge.cells.keys().copied().chain(observers);
+            return pick::frame(
+                cells.filter(|cell| cell.level == desk.floor),
+                desk.floor,
+                size,
+                margins,
+            );
+        }
+        let corners = pick::around(&ground, AROUND, (config.cols, config.rows), desk.floor);
+        pick::frame(corners, desk.floor, size, margins)
     });
     // Nothing known on this floor yet: the whole of it.
     let target = known.unwrap_or_else(|| {
@@ -251,6 +271,15 @@ pub(super) fn draw_marks(
         (observer.cell, observer.state == ObserverState::Active).hash(&mut hasher);
     }
     knowledge.visible_guardians.hash(&mut hasher);
+    // Where they stand, too: a Guardian that walks on while still in sight moves its piece.
+    for id in &knowledge.visible_guardians {
+        rules
+            .guardians
+            .get(id)
+            .map(|guardian| guardian.cell)
+            .hash(&mut hasher);
+    }
+    rules.economy.is_powered(floor).hash(&mut hasher);
     for (key, state) in &rules.doors {
         (key.cell, key.face, *state == DoorState::Open).hash(&mut hasher);
     }
@@ -481,6 +510,14 @@ pub(super) fn draw_marks(
     if summit.level == floor && knowledge.cells.contains_key(&summit) {
         ring(&mut commands, Role::Valid, summit);
     }
+    let shows = |observer: &observed_match::ascent::sim::Observer| desk.shows(observer, knowledge);
+    for token in super::tokens::tokens(rules, knowledge, floor, shows, on_deck) {
+        let mesh = match token.piece {
+            super::tokens::Piece::Disc => &board.disc,
+            super::tokens::Piece::Block => &board.bar,
+        };
+        spawn(&mut commands, mesh, paint(token.role), token.at);
+    }
     let eye = paint(Role::Observer);
     for observer in rules.observers.values() {
         if desk.shows(observer, knowledge)
@@ -491,7 +528,7 @@ pub(super) fn draw_marks(
                 &mut commands,
                 &board.eye,
                 eye.clone(),
-                Transform::from_translation(on_deck(observer.cell, 2.2)),
+                Transform::from_translation(on_deck(observer.cell, 2.6)),
             );
         }
     }
@@ -504,7 +541,7 @@ pub(super) fn draw_marks(
                 &mut commands,
                 &board.pyramid,
                 hunter.clone(),
-                Transform::from_translation(on_deck(guardian.cell, 0.2)),
+                Transform::from_translation(on_deck(guardian.cell, 0.5)),
             );
         }
     }
