@@ -19,10 +19,24 @@ mod snapshot;
 pub use requests::STALL_BEATS;
 pub use snapshot::{CellRead, GuardianRead, ObserverRead, SeatSnapshot};
 
+/// The cells a team's play may be judged against.
+#[derive(Clone, Copy)]
+enum Scope {
+    /// Every placed cell: a loyal Architect holds the building's blueprints (2026-10-10),
+    /// as `architect_refusal` previews, so every play a seat submits is judged so.
+    Blueprint,
+    /// What the team has discovered: where a bot Architect looks for its plays. Every
+    /// one it finds is legal under the blueprints too; searching the whole building cost
+    /// each decision 9-15 ms instead of ~3.
+    Discovered,
+}
+
 /// Version 2: bot Architects decide half a beat off the rules beat (`run_bot_architects`).
 /// Version 3: ordinary tiles and stairs take the floor's district, and a seat may
 /// discard a card (`ArchitectCommand::Discard`).
-pub const ASCENT_INPUT_VERSION: u16 = 3;
+/// Version 4: a loyal Architect's plays are judged against the whole building
+/// (the blueprints, `Scope::Blueprint`).
+pub const ASCENT_INPUT_VERSION: u16 = 4;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;
@@ -258,7 +272,7 @@ impl AscentSession {
                         command,
                         &hand.deck,
                         cooldown(hand.cooldown),
-                        &self.sim.known,
+                        Some(&self.sim.known),
                     )
                     .map(Refusal::Architect),
                 None => self
@@ -267,7 +281,7 @@ impl AscentSession {
                         command,
                         &self.sim.deck,
                         cooldown(self.sim.cooldown),
-                        &self.sim.known,
+                        Some(&self.sim.known),
                     )
                     .map(Refusal::Architect),
             },
@@ -282,9 +296,11 @@ impl AscentSession {
                 {
                     return Some(Refusal::Architect(CommandRefusal::RogueOnly));
                 }
-                let known = &self.sim.team_knowledge[&team].discovered_cells;
+                // A loyal Architect holds the building's blueprints: every placed cell,
+                // whether or not the team has walked it (2026-10-10). What the team has
+                // seen still bounds the actors it knows of, not the structure.
                 self.sim
-                    .refusal_in_context(command, &hand.deck, cooldown(hand.cooldown), known)
+                    .refusal_in_context(command, &hand.deck, cooldown(hand.cooldown), None)
                     .map(Refusal::Architect)
             }
             _ => Some(Refusal::WrongRole),
@@ -478,9 +494,11 @@ impl AscentSession {
     }
 
     fn submit_loyal(&mut self, team: TeamId, command: ArchitectCommand) -> Result<(), Refusal> {
-        self.in_team_context(team, |sim| sim.submit_for_faction(command, Some(team)))
-            .ok_or(Refusal::WrongRole)?
-            .map_err(Refusal::Architect)
+        self.in_team_context(team, Scope::Blueprint, |sim| {
+            sim.submit_for_faction(command, Some(team))
+        })
+        .ok_or(Refusal::WrongRole)?
+        .map_err(Refusal::Architect)
     }
 
     /// Run `act` with `team`'s hand, cooldown and knowledge swapped in. There is still
@@ -489,12 +507,16 @@ impl AscentSession {
     fn in_team_context<R>(
         &mut self,
         team: TeamId,
+        scope: Scope,
         act: impl FnOnce(&mut ArchitectLab) -> R,
     ) -> Option<R> {
         let hand = self.hands.get_mut(&team)?;
         std::mem::swap(&mut self.sim.deck, &mut hand.deck);
         std::mem::swap(&mut self.sim.cooldown, &mut hand.cooldown);
-        let known = self.sim.team_knowledge(team).discovered_cells;
+        let known = match scope {
+            Scope::Blueprint => self.sim.world.placements.keys().copied().collect(),
+            Scope::Discovered => self.sim.team_knowledge(team).discovered_cells,
+        };
         let rogue_known = std::mem::replace(&mut self.sim.known, known);
         let result = act(&mut self.sim);
         self.sim.known = rogue_known;
@@ -611,7 +633,7 @@ impl AscentSession {
         for team in teams {
             self.acknowledge_as_bot(team);
             let asked = self.asked_routes(team);
-            let decided = self.in_team_context(team, |sim| {
+            let decided = self.in_team_context(team, Scope::Discovered, |sim| {
                 let (command, trace) = sim.loyal_intent(team, &asked);
                 sim.traces.insert(format!("Architect {}", team.0), trace);
                 command.map(|command| sim.submit_for_faction(command, Some(team)))

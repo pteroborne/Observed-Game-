@@ -1453,3 +1453,51 @@ fn a_discard_draws_another_card_at_the_ordinary_cooldown() {
         Some(&Refusal::Architect(CommandRefusal::Cooldown))
     );
 }
+
+/// A loyal Architect holds the building's blueprints (2026-10-10): at the match's start,
+/// before the team has walked anywhere, a play on a cell it has never discovered is
+/// previewed as legal and carried out when sent.
+#[test]
+fn an_architect_builds_where_the_team_has_not_been() {
+    use crate::ascent::sim::TeamId as RulesTeam;
+
+    let mut game = game(5);
+    while game.rules().has_setup_allowance() {
+        step(&mut game, Body::Turn(0.0), SeatCommand::None);
+    }
+    step(&mut game, Body::Turn(0.0), SeatCommand::None);
+    let discovered = game.rules().team_knowledge[&RulesTeam(TEAM.0)]
+        .discovered_cells
+        .clone();
+    let hand = game.session().hands[&RulesTeam(TEAM.0)].deck.hand.clone();
+    let cells: Vec<HexCoord> = game.rules().world.placements.keys().copied().collect();
+    let play = hand
+        .iter()
+        .find_map(|card| {
+            cells
+                .iter()
+                .filter(|cell| !discovered.contains(cell))
+                .find_map(|&target| {
+                    (0..6).find_map(|rotation| {
+                        let play = ArchitectCommand::Play {
+                            card: card.id,
+                            target,
+                            rotation,
+                        };
+                        game.session()
+                            .architect_refusal(ARCHITECT, play)
+                            .is_none()
+                            .then_some(play)
+                    })
+                })
+        })
+        .expect("a play on an undiscovered cell");
+    let before = game.rules().command_log.len();
+    let refusals = step(&mut game, Body::Turn(0.0), SeatCommand::Architect(play));
+    assert!(refusals.is_empty(), "{refusals:?}");
+    assert_eq!(
+        game.rules().command_log.len(),
+        before + 1,
+        "and it was played"
+    );
+}

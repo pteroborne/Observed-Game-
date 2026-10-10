@@ -9,8 +9,8 @@
 //!
 //! Nothing here decides legality: every answer is the rules' own
 //! (`AscentSession::architect_refusal_when_ready`), asked as if the seat were ready. The
-//! scan runs one card and one floor a frame, so a whole hand across every floor costs a
-//! fraction of a second spread out rather than one frame's worth at once.
+//! scan works for at most [`FRAME_BUDGET`] a frame and keeps its place, so a whole hand
+//! across every floor is spread over frames rather than spent in one.
 
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
@@ -108,12 +108,19 @@ impl CardFit {
     }
 }
 
+/// How long the scan may work each frame. With the whole building as candidates (the
+/// blueprints), a stair card on one floor is hundreds of cells at 120 rotations: the scan
+/// keeps its place and resumes next frame rather than spending one frame on it.
+const FRAME_BUDGET: std::time::Duration = std::time::Duration::from_millis(1);
+
 /// Where each card in hand fits, kept fresh a card and a floor at a time.
 #[derive(Resource, Default)]
 pub(super) struct HandFit {
     signature: u64,
     pub(super) cards: Vec<CardFit>,
     next: usize,
+    /// The card and floor being looked at, and how many of its cells are done.
+    progress: Option<(usize, u8, usize)>,
 }
 
 /// What the answers depend on: the hand, the building, what the team knows, and the beat
@@ -137,7 +144,7 @@ fn signature(runtime: &HexWfcRuntime, desk: &ArchitectDesk) -> Option<u64> {
     Some(hasher.finish())
 }
 
-/// Look at one more card on one more floor.
+/// Look at more of the hand, for up to [`FRAME_BUDGET`] a frame.
 pub(super) fn scan(
     runtime: Res<HexWfcRuntime>,
     desk: Res<ArchitectDesk>,
@@ -174,27 +181,55 @@ pub(super) fn scan(
             })
             .collect();
         fit.next = 0;
+        fit.progress = None;
     }
     let floors = runtime.match_state.facility.config.levels;
     let Some(knowledge) = desk.knowledge(ascent.rules()) else {
         return;
     };
-    // The next card with a floor left to look at, round the hand.
+    let started = std::time::Instant::now();
     let count = fit.cards.len();
-    for step in 0..count {
-        let index = (fit.next + step) % count;
-        let Some(floor) = (0..floors).find(|floor| !fit.cards[index].scanned.contains(floor))
-        else {
-            continue;
+    while started.elapsed() < FRAME_BUDGET {
+        // The card and floor in hand, or the next card with a floor left, round the hand.
+        let (index, floor, done) = match fit.progress {
+            Some(progress) => progress,
+            None => {
+                let Some((index, floor)) = (0..count).find_map(|step| {
+                    let index = (fit.next + step) % count;
+                    (0..floors)
+                        .find(|floor| !fit.cards[index].scanned.contains(floor))
+                        .map(|floor| (index, floor))
+                }) else {
+                    return;
+                };
+                (index, floor, 0)
+            }
         };
         let card = hand.deck.hand[index];
-        let fits = knowledge
+        let mut looked = done;
+        let mut fits = false;
+        let mut finished = true;
+        for &cell in knowledge
             .cells
             .keys()
             .filter(|cell| cell.level == floor)
-            .any(|&cell| {
-                rotations(card.kind).any(|rotation| takes(ascent, &desk, card.id, cell, rotation))
-            });
+            .skip(done)
+        {
+            looked += 1;
+            if rotations(card.kind).any(|rotation| takes(ascent, &desk, card.id, cell, rotation)) {
+                fits = true;
+                break;
+            }
+            if started.elapsed() >= FRAME_BUDGET {
+                finished = false;
+                break;
+            }
+        }
+        if !fits && !finished {
+            fit.progress = Some((index, floor, looked));
+            return;
+        }
+        fit.progress = None;
         let entry = &mut fit.cards[index];
         entry.scanned.insert(floor);
         if fits {
@@ -206,7 +241,6 @@ pub(super) fn scan(
             entry.settled = true;
         }
         fit.next = (index + 1) % count;
-        return;
     }
 }
 

@@ -616,7 +616,7 @@ impl ArchitectLab {
 
     #[must_use]
     pub fn refusal(&self, command: ArchitectCommand) -> Option<CommandRefusal> {
-        self.refusal_in_context(command, &self.deck, self.cooldown, &self.known)
+        self.refusal_in_context(command, &self.deck, self.cooldown, Some(&self.known))
     }
 
     pub(crate) fn refusal_in_context(
@@ -624,7 +624,8 @@ impl ArchitectLab {
         command: ArchitectCommand,
         deck: &Deck,
         cooldown: u32,
-        known: &BTreeSet<HexCoord>,
+        // `None`: the whole building, as a loyal Architect sees it (2026-10-10).
+        known: Option<&BTreeSet<HexCoord>>,
     ) -> Option<CommandRefusal> {
         if self.outcome != MatchOutcome::Running {
             return Some(CommandRefusal::MatchFinished);
@@ -660,7 +661,7 @@ impl ArchitectLab {
             CardKind::Sensor => return self.sense_refusal(target),
             _ => {}
         }
-        if !known.contains(&target) {
+        if known.is_some_and(|known| !known.contains(&target)) {
             return Some(CommandRefusal::UnknownTarget);
         }
         let Some(placement) = self.world.placements.get(&target) else {

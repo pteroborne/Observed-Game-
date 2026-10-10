@@ -435,6 +435,10 @@ fn bot_body_walks_to_a_powered_station_and_waits_until_full() {
     assert_eq!(game.rules().economy.charge(observer), MAX_CHARGE);
 }
 
+/// No building card rewrites a generator's room. A Door is not a rewrite - it adds a
+/// threshold its team operates and leaves the room as it is - and could be hung on a
+/// discovered generator's doorway before the blueprints too: this passed for it only
+/// because at tick 0 nothing was discovered (2026-10-10).
 #[test]
 fn no_card_rewrites_a_generator() {
     let game = game(7);
@@ -445,7 +449,10 @@ fn no_card_rewrites_a_generator() {
         .filter(|fixture| fixture.kind == FixtureKind::Generator)
     {
         let hand = &game.session().hands[&TEAM].deck.hand;
-        for card in hand {
+        for card in hand
+            .iter()
+            .filter(|card| card.kind != crate::ascent::sim::CardKind::Door)
+        {
             for rotation in 0..6 {
                 let command = ArchitectCommand::Play {
                     card: card.id,
@@ -455,7 +462,8 @@ fn no_card_rewrites_a_generator() {
                 assert_ne!(
                     game.session().architect_refusal(ARCHITECT, command),
                     None,
-                    "{fixture:?} could be rewritten"
+                    "{fixture:?} could be rewritten by {:?} at rotation {rotation}",
+                    card.kind
                 );
             }
         }

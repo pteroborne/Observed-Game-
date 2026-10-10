@@ -284,3 +284,35 @@ fn the_desk_says_where_a_card_fits_and_turns_it_to_fit() {
         "a rotation that fits is kept"
     );
 }
+
+/// The loyal desk draws from the blueprints: every placed cell of the building, while
+/// the actors it shows stay the ones its team knows of (2026-10-10).
+#[test]
+fn the_desk_shows_the_whole_building_and_only_the_team_s_actors() {
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::prelude::*;
+
+    let mut world = World::new();
+    world.insert_resource(runtime());
+    world.insert_resource(desk());
+    world
+        .run_system_once(super::super::refresh_blueprint)
+        .expect("blueprint drawn");
+    let runtime = world.resource::<HexWfcRuntime>();
+    let desk = world.resource::<ArchitectDesk>();
+    let rules = runtime.ascent.as_ref().expect("ascent").rules();
+    let team = &rules.team_knowledge[&desk.team];
+    let shown = desk.knowledge(rules).expect("a view");
+    assert_eq!(
+        shown.cells.keys().collect::<Vec<_>>(),
+        rules.world.placements.keys().collect::<Vec<_>>(),
+        "every placed cell"
+    );
+    assert!(
+        shown.cells.len() > team.cells.len(),
+        "more than the team has walked"
+    );
+    assert_eq!(shown.known_observers, team.known_observers);
+    assert_eq!(shown.visible_guardians, team.visible_guardians);
+    assert_eq!(shown.visible_cells, team.visible_cells);
+}

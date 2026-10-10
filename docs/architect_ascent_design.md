@@ -46,6 +46,16 @@ knowledge. Current observation and anchor states remain visible while known, and
 unresolved edge discovered by the team may appear as a construction target. The
 view never reveals hidden current structure or rival positions.
 
+*Amended 2026-10-10* ([solo playtest](playtests/2026-10-10-solo-playtest.md)): **blueprints,
+not cameras.** A loyal Architect sees the building's whole structure on every floor and
+may build on any placed cell the rules otherwise allow, whether or not the team has
+walked it. Actors are unchanged: Observers, Guardians, sensors and rivals appear only
+where the team's own knowledge shows them. The Observers' survivor map still records
+only what they have discovered. Bot Architects still search the team's discovered cells
+for their plays: a policy for cost, and every play they find is legal under the
+blueprints too. Knowing only what the team had walked left a thin band of cells
+behind the Observers, and the Architect "didn't feel like I could do anything useful".
+
 An Architect may target any known location, not merely the team's present frontier
 and not merely tiles the team originally placed. The authoritative simulation
 rechecks the current state. If stale knowledge offers a tile that has since become

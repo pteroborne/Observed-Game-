@@ -16,6 +16,7 @@ use std::hash::{Hash, Hasher};
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use observed_hex::{HexCoord, hex_origin};
+use observed_match::ascent::sim::CardKind;
 use observed_style::architect::{Role, color};
 
 use super::ArchitectDesk;
@@ -29,20 +30,30 @@ use crate::hex_wfc::sim::HexWfcRuntime;
 #[derive(Component)]
 pub(super) struct BoardOverlay;
 
+/// The rings last asked for, and what they were asked for.
+#[derive(Default)]
+pub(super) struct Rings {
+    key: Option<u64>,
+    legal: BTreeSet<HexCoord>,
+    turned: BTreeSet<HexCoord>,
+}
+
 /// Redraw the play being made: legal targets, and the ghost under the cursor.
 pub(super) fn draw(
     mut commands: Commands,
     desk: Res<ArchitectDesk>,
     runtime: Res<HexWfcRuntime>,
     mut board: ResMut<Board>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
     drawn: Query<Entity, With<BoardOverlay>>,
+    mut rings: Local<Rings>,
 ) {
     let Some(ascent) = runtime.ascent.as_ref() else {
         return;
     };
     let mut hasher = std::hash::DefaultHasher::new();
+    // Observation moves on each beat, and with it where a card may go.
+    (ascent.rules().tick / 60).hash(&mut hasher);
     (
         desk.selected,
         desk.rotation,
@@ -94,15 +105,50 @@ pub(super) fn draw(
     let Some(knowledge) = desk.knowledge(rules) else {
         return;
     };
-    let on_floor: Vec<HexCoord> = knowledge
-        .cells
-        .keys()
-        .copied()
-        .filter(|cell| cell.level == desk.floor)
-        .collect();
-    let legal = legal_targets(ascent, &desk, card.id, on_floor.iter().copied());
+    // The rings are asked for once per card, turn, floor, building and beat, not for every
+    // cell the cursor crosses: with the whole building as candidates, each costs ~1 µs.
+    let key = {
+        let mut hasher = std::hash::DefaultHasher::new();
+        (
+            card.id,
+            desk.rotation,
+            desk.floor,
+            runtime.match_state.geometry.generation,
+            rules.tick / 60,
+        )
+            .hash(&mut hasher);
+        hasher.finish()
+    };
+    if rings.key != Some(key) {
+        let on_floor: Vec<HexCoord> = knowledge
+            .cells
+            .keys()
+            .copied()
+            .filter(|cell| cell.level == desk.floor)
+            .collect();
+        let legal = legal_targets(ascent, &desk, card.id, on_floor.iter().copied());
+        // A stair's turns are its six headings at the shape in hand; T cycles shapes, and
+        // aiming still turns it to any shape that fits (`input::turn_to_fit`).
+        let shape = desk.rotation / 6;
+        let turned = on_floor
+            .iter()
+            .copied()
+            .filter(|cell| !legal.contains(cell))
+            .filter(|&cell| {
+                super::fit::rotations(card.kind)
+                    .filter(|rotation| card.kind != CardKind::Stair || rotation / 6 == shape)
+                    .any(|rotation| super::fit::takes(ascent, &desk, card.id, cell, rotation))
+            })
+            .collect();
+        *rings = Rings {
+            key: Some(key),
+            legal,
+            turned,
+        };
+    }
+    let legal = &rings.legal;
     let valid = materials.add(signal(Role::Valid));
-    for &cell in &legal {
+    for &cell in legal {
         commands.spawn((
             BoardOverlay,
             DespawnOnExit(GameState::HexWfc),
@@ -114,19 +160,15 @@ pub(super) fn draw(
     }
     // Where it fits only turned: dim, so the bright rings stay the answer for this turn.
     let turned = materials.add(signal(Role::Muted));
-    for &cell in on_floor.iter().filter(|cell| !legal.contains(cell)) {
-        if super::fit::rotations(card.kind)
-            .any(|rotation| super::fit::takes(ascent, &desk, card.id, cell, rotation))
-        {
-            commands.spawn((
-                BoardOverlay,
-                DespawnOnExit(GameState::HexWfc),
-                Mesh3d(board.thin_ring.clone()),
-                MeshMaterial3d(turned.clone()),
-                Transform::from_translation(on_deck(cell, 0.15)),
-                layer.clone(),
-            ));
-        }
+    for &cell in &rings.turned {
+        commands.spawn((
+            BoardOverlay,
+            DespawnOnExit(GameState::HexWfc),
+            Mesh3d(board.thin_ring.clone()),
+            MeshMaterial3d(turned.clone()),
+            Transform::from_translation(on_deck(cell, 0.15)),
+            layer.clone(),
+        ));
     }
     // The cursor, when it has left the aim: a plain ring, the aim still standing.
     if let (Some(aimed), Some(hovered)) = (desk.aimed, desk.hovered)

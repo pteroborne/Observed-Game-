@@ -218,19 +218,13 @@ fn rejected_unknown_placement_leaves_both_faction_hands_and_clocks_intact() {
     let mut session = session();
     let before = session.hands[&TeamId(0)].deck.clone();
     let rogue = session.sim.deck.clone();
-    let target = *session
-        .sim
-        .world
-        .placements
-        .keys()
-        .find(|cell| {
-            !session
-                .sim
-                .team_knowledge(TeamId(0))
-                .discovered_cells
-                .contains(cell)
-        })
-        .unwrap();
+    // Outside the building: a loyal Architect holds the blueprints (2026-10-10), so an
+    // undiscovered cell would no longer be refused for being unknown.
+    let target = HexCoord {
+        q: 999,
+        r: 999,
+        level: 0,
+    };
     let input = frame(
         &session,
         PlayerId(0),

@@ -85,3 +85,36 @@ numbers.
   test's seed moved from 15 to 28: under the new rules 15's match no longer reaches the
   catch the test exists to cover, while 28's catches by tick 1,190.
 - Amended in section 2 of [the design](../architect_ascent_design.md).
+
+### 3. Blueprint visibility
+
+- **Rules.** A loyal Architect's play is judged against every placed cell
+  (`refusal_in_context` takes `None` for the whole building), in the preview and in
+  the submission alike. On a production facility's opening, 9,122 of the hand's 12,240
+  floor-1 checks are legal, where before none were.
+  `an_architect_builds_where_the_team_has_not_been` plays on an undiscovered cell at the
+  match's start.
+- **Desk.** The board, the climb stack, the fit scan and the rings draw from blueprints:
+  the team's knowledge with every placed cell as structure, refreshed every six ticks
+  and at once on a rewrite, while known Observers, visible Guardians and visible cells
+  stay the team's own ([the desk](../evidence/architect_2026_10_10/desk-blueprints.png),
+  [before blueprints](../evidence/architect_2026_10_10/desk-guidance-before-blueprints.png)).
+- **Cost.** A legality check now runs deeper, about 1 µs. The fit scan works within
+  1 ms a frame and keeps its place. Rings are asked for once per card, turn, floor,
+  building and beat, not on every cell the cursor crosses. A stair's dim rings cover its
+  six headings at the shape in hand, and aiming still turns it to any shape that fits.
+- **Bots.** Searching the whole building cost each bot Architect decision 9-15 ms, a
+  spike twice a second. Bots still search the team's discovered cells (`Scope`), and
+  the production tick probe's worst tick is back to 4.3 ms (p95 0.43 ms). In the bot
+  pacing instrument, seed 1 now loses at 1.4 minutes where it won at 4.5, a balance
+  effect to watch in human play rather than a measurement of it.
+- **Compatibility.** Ascent input version **4**.
+- **Two tests named the old rule.** `no_card_rewrites_a_generator` had passed for the
+  Door card only because nothing was discovered at tick 0. A door could be hung on a
+  discovered generator's doorway before too, and it adds a threshold rather than
+  rewriting the room, so the test now covers building cards. Whether a door belongs
+  there is a design question left open. A session test that used an unknown cell to
+  force a refusal now uses a cell outside the building.
+- Amended in section 2 of [the design](../architect_ascent_design.md).
+
+The board now shows a whole floor, so each cell is small; aiming may want zoom.

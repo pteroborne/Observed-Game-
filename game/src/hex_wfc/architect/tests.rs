@@ -142,10 +142,11 @@ fn a_refused_play_comes_back_to_the_desk_with_its_reason() {
         .deck
         .hand[0]
         .id;
-    // A cell nobody on the team has seen.
+    // A cell outside the building. (An unseen cell would be taken now: a loyal
+    // Architect holds the blueprints, 2026-10-10.)
     let far = HexCoord {
-        q: 11,
-        r: 8,
+        q: 400,
+        r: 400,
         level: 1,
     };
     desk.pending = Some(ArchitectCommand::Play {

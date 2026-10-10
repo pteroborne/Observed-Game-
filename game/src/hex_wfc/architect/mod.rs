@@ -31,6 +31,10 @@ pub(crate) struct ArchitectDesk {
     pub rogue: bool,
     /// What the Rogue board shows, and the rules' tick it was read at (`refresh_rogue`).
     pub rogue_sight: Option<(u64, TeamKnowledge)>,
+    /// What a loyal desk shows: the team's knowledge with the building's whole structure
+    /// in place of what the team has walked (the blueprints, 2026-10-10), and the rules'
+    /// tick it was made at (`refresh_blueprint`). Actors stay the team's own.
+    pub blueprint: Option<(u64, TeamKnowledge)>,
     /// The card in hand picked up, by its place in the hand.
     pub selected: Option<usize>,
     /// Sixths of a turn clockwise.
@@ -71,12 +75,14 @@ pub(crate) struct HandView<'a> {
 }
 
 impl ArchitectDesk {
-    /// What the board is drawn from: the team's knowledge, or at the Rogue board the view
-    /// the rules allow the Rogue.
+    /// What the board is drawn from: the blueprints, or at the Rogue board the view the
+    /// rules allow the Rogue. Before the first blueprint is drawn up, the team's knowledge.
     #[must_use]
     pub(crate) fn knowledge<'a>(&'a self, rules: &'a ArchitectLab) -> Option<&'a TeamKnowledge> {
         if self.rogue {
             self.rogue_sight.as_ref().map(|(_, sight)| sight)
+        } else if let Some((_, blueprint)) = &self.blueprint {
+            Some(blueprint)
         } else {
             rules.team_knowledge.get(&self.team)
         }
@@ -238,6 +244,7 @@ impl ArchitectDesk {
             team,
             rogue: false,
             rogue_sight: None,
+            blueprint: None,
             selected: None,
             rotation: 0,
             hovered: None,
@@ -280,7 +287,7 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
             feedback::setup,
             init_building,
         ),
-        (desk::spawn, eyes::spawn, refresh_rogue),
+        (desk::spawn, eyes::spawn, refresh_rogue, refresh_blueprint),
         stack::click,
         input::input,
         pad::input,
@@ -321,6 +328,53 @@ pub(super) fn cleanup(mut commands: Commands) {
 
 #[cfg(test)]
 mod tests;
+
+/// How often the blueprints are drawn up again, ticks: a rewrite is seen at once
+/// (`generation`), the team's actors a tenth of a second late at most.
+const BLUEPRINT_TICKS: u64 = 6;
+
+/// Draw the loyal desk's blueprints up again when the building or the team's sight has
+/// moved on: every placed cell as the team would know it, the team's own actors.
+pub(super) fn refresh_blueprint(
+    mut desk: ResMut<ArchitectDesk>,
+    runtime: Res<crate::hex_wfc::sim::HexWfcRuntime>,
+) {
+    let Some(ascent) = runtime.ascent.as_ref() else {
+        return;
+    };
+    if desk.rogue {
+        return;
+    }
+    let rules = ascent.rules();
+    let generation = runtime.match_state.geometry.generation;
+    let stamp = (u64::from(generation) << 40) | (rules.tick / BLUEPRINT_TICKS);
+    if desk.blueprint.as_ref().is_some_and(|(at, _)| *at == stamp) {
+        return;
+    }
+    let Some(team) = rules.team_knowledge.get(&desk.team) else {
+        return;
+    };
+    let mut blueprint = team.clone();
+    blueprint.cells = rules
+        .world
+        .placements
+        .iter()
+        .map(|(&cell, placement)| {
+            let seen_at = team
+                .cells
+                .get(&cell)
+                .map_or(rules.tick, |known| known.seen_at);
+            (
+                cell,
+                observed_match::ascent::sim::KnownCell {
+                    placement: *placement,
+                    seen_at,
+                },
+            )
+        })
+        .collect();
+    desk.blueprint = Some((stamp, blueprint));
+}
 
 /// Read the Rogue board's view again when the rules have ticked.
 fn refresh_rogue(

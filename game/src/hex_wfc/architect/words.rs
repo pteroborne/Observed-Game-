@@ -70,7 +70,7 @@ pub(super) fn verdict(refusal: Option<Refusal>) -> String {
 #[must_use]
 pub(super) fn refusal_words(refusal: Refusal) -> &'static str {
     match refusal {
-        Refusal::Architect(CommandRefusal::UnknownTarget) => "your team has not mapped it",
+        Refusal::Architect(CommandRefusal::UnknownTarget) => "it is outside the building you know",
         Refusal::Architect(reason) => reason.label(),
         Refusal::MatchFinished => "the match has ended",
         Refusal::WrongRole => "this seat cannot play that",
@@ -208,7 +208,7 @@ mod tests {
             "Not here: an Observer is holding that tile in view."
         );
         assert!(
-            verdict(Some(Refusal::Architect(CommandRefusal::UnknownTarget))).contains("not mapped")
+            verdict(Some(Refusal::Architect(CommandRefusal::UnknownTarget))).contains("outside")
         );
     }
 
