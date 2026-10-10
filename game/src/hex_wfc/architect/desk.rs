@@ -89,6 +89,8 @@ pub(super) enum DeskButton {
     GoToFit,
     /// To the floor the team's Observers are on.
     Observers,
+    /// Discard the card in hand and draw another, at the ordinary cooldown.
+    Discard,
     TurnLeft,
     TurnRight,
     Play,
@@ -471,6 +473,7 @@ fn card_panel(root: &mut ChildSpawnerCommands, art: &CardArt) {
                 button(turn, DeskButton::TurnRight, true);
             });
         button(panel, DeskButton::Play, false);
+        button(panel, DeskButton::Discard, false);
         button(panel, DeskButton::Cancel, false);
         panel.spawn(label(
             "Aim at a cell, inspect the amber preview, then play the card.",

@@ -191,7 +191,7 @@ fn rogue_play(
 fn target_of(command: ArchitectCommand) -> HexCoord {
     match command {
         ArchitectCommand::Play { target, .. } => target,
-        ArchitectCommand::Requisition => {
+        ArchitectCommand::Requisition | ArchitectCommand::Discard { .. } => {
             unreachable!("plays only")
         }
     }
@@ -924,10 +924,13 @@ fn production_ascent_tick_times() {
 /// mazes carved on other threads and all - or every client desyncs.
 #[test]
 fn two_peers_stepping_the_same_frames_stay_in_step() {
-    // Seed 15: a seed whose match reaches a catch, which is the part of the match this is
-    // here to cover. 13's facility, since the climb compositions, ran 12,000 ticks without
-    // one; 15's catches by tick 900 and ends by 3,400.
-    const SEED: u64 = 15;
+    // A seed whose match reaches a catch, which is the part of the match this is here to
+    // cover. 13's facility, since the climb compositions, ran 12,000 ticks without one,
+    // and 15's stopped catching when tiles became district-free (2026-10-10): its bots
+    // build elsewhere. 28's catches by tick 1,190 and plays on to 3,472, so mazes are
+    // carved while both peers keep stepping. Chosen from a scan of seeds 1-40, most of
+    // which catch.
+    const SEED: u64 = 28;
     let config = HexMatchConfig {
         teams: 2,
         members_per_team: 2,
@@ -1345,5 +1348,108 @@ fn wonder_commits_atomically_at(
             .hand
             .iter()
             .any(|c| c.id == card)
+    );
+}
+
+/// Ordinary tiles and stairs take the district of the floor they are played on
+/// (2026-10-10): the rules never refuse one for its district, on either floor, and some
+/// are taken on a floor of another district than the card was dealt for.
+#[test]
+fn ordinary_tiles_and_stairs_go_on_floors_of_any_district() {
+    use crate::ascent::session::Refusal;
+    use crate::ascent::sim::{CardKind, TeamId as RulesTeam};
+
+    let mut game = game(5);
+    for tick in 0..1_800 {
+        let body = if (tick / 300) % 3 == 2 {
+            Body::Turn(0.6)
+        } else {
+            Body::Explore
+        };
+        step(&mut game, body, SeatCommand::None);
+    }
+    let rules = game.rules();
+    let hand = game.session().hands[&RulesTeam(TEAM.0)].deck.hand.clone();
+    let known: Vec<HexCoord> = rules.team_knowledge[&RulesTeam(TEAM.0)]
+        .cells
+        .keys()
+        .copied()
+        .collect();
+    let mut off_district = 0;
+    for card in hand
+        .iter()
+        .filter(|card| matches!(card.kind, CardKind::Tile(_) | CardKind::Stair))
+    {
+        let rotations = if card.kind == CardKind::Stair { 120 } else { 6 };
+        for &target in &known {
+            for rotation in 0..rotations {
+                let refusal = game.session().architect_refusal_when_ready(
+                    ARCHITECT,
+                    ArchitectCommand::Play {
+                        card: card.id,
+                        target,
+                        rotation,
+                    },
+                );
+                assert_ne!(
+                    refusal,
+                    Some(Refusal::Architect(CommandRefusal::WrongDistrict)),
+                    "{card:?} at {target:?}"
+                );
+                if refusal.is_none() && card.district != Some(rules.district(target.level)) {
+                    off_district += 1;
+                }
+            }
+        }
+    }
+    assert!(off_district > 0, "no card was taken off its dealt district");
+}
+
+/// A discard puts one card on the pile and draws another, at the ordinary cooldown, and
+/// a second waits for it (2026-10-10).
+#[test]
+fn a_discard_draws_another_card_at_the_ordinary_cooldown() {
+    use crate::ascent::session::Refusal;
+    use crate::ascent::sim::TeamId as RulesTeam;
+
+    let mut game = game(5);
+    // Past any planning allowance, so the cooldown is the ordinary one.
+    while game.rules().has_setup_allowance() {
+        step(&mut game, Body::Turn(0.0), SeatCommand::None);
+    }
+    let held = || -> Vec<_> {
+        game.session().hands[&RulesTeam(TEAM.0)]
+            .deck
+            .hand
+            .iter()
+            .map(|card| card.id)
+            .collect()
+    };
+    let before = held();
+    let first = before[0];
+    let refusals = step(
+        &mut game,
+        Body::Turn(0.0),
+        SeatCommand::Architect(ArchitectCommand::Discard { card: first }),
+    );
+    assert!(refusals.is_empty(), "{refusals:?}");
+    let after: Vec<_> = game.session().hands[&RulesTeam(TEAM.0)]
+        .deck
+        .hand
+        .iter()
+        .map(|card| card.id)
+        .collect();
+    assert!(!after.contains(&first), "the card left the hand");
+    assert_eq!(after.len(), before.len(), "and another took its place");
+    assert!(game.session().hands[&RulesTeam(TEAM.0)].cooldown > 0);
+    let second = after[0];
+    let refusals = step(
+        &mut game,
+        Body::Turn(0.0),
+        SeatCommand::Architect(ArchitectCommand::Discard { card: second }),
+    );
+    assert_eq!(
+        refusals.get(&ARCHITECT),
+        Some(&Refusal::Architect(CommandRefusal::Cooldown))
     );
 }

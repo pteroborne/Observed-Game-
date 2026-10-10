@@ -20,7 +20,9 @@ pub use requests::STALL_BEATS;
 pub use snapshot::{CellRead, GuardianRead, ObserverRead, SeatSnapshot};
 
 /// Version 2: bot Architects decide half a beat off the rules beat (`run_bot_architects`).
-pub const ASCENT_INPUT_VERSION: u16 = 2;
+/// Version 3: ordinary tiles and stairs take the floor's district, and a seat may
+/// discard a card (`ArchitectCommand::Discard`).
+pub const ASCENT_INPUT_VERSION: u16 = 3;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;

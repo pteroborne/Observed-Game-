@@ -147,6 +147,14 @@ pub(super) fn input(
     {
         desk.look_at(floor);
     }
+    // Discard the card in hand for another, judged by the rules as a play is.
+    if (keys.just_pressed(KeyCode::KeyX) || pressed(DeskButton::Discard))
+        && let Some(card) = desk.selected.and_then(|index| hand.deck.hand.get(index))
+    {
+        let discard = ArchitectCommand::Discard { card: card.id };
+        let refusal = ascent.session().architect_refusal(desk.seat, discard);
+        desk.settle(discard, refusal);
+    }
     if keys.just_pressed(KeyCode::KeyR) && !desk.rogue {
         desk.pending = Some(ArchitectCommand::Requisition);
     }

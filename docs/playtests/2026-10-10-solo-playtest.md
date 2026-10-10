@@ -69,3 +69,19 @@ A legality check costs about 40 ns on the fast path (measured: a production faci
 opening hand, 12,240 checks on floor 1 in 0.5 ms). At match start the team knows so
 little that none of those 12,240 is legal, which is the playtest's experience in
 numbers.
+
+### 2. District-free tiles and the discard
+
+- **Tiles and stairs fit any floor.** The rules no longer refuse an ordinary tile or a
+  stair for its district; the built room takes the floor's own architecture, as it
+  always did. Wonders keep their districts. The desk labels tile and stair cards
+  "ANY FLOOR". `ordinary_tiles_and_stairs_go_on_floors_of_any_district` would fail under
+  the old rule: no card was legal off its dealt district.
+- **Discard.** `ArchitectCommand::Discard { card }` puts one card on the pile and draws
+  its replacement. It is refused during the cooldown and starts the ordinary cooldown.
+  The desk offers **DISCARD AND DRAW [X]** on the card panel and in the controls strip.
+  It travels on the LAN as seat-command tag 5.
+- **Compatibility.** Ascent input version **3**, LAN protocol **18**. The peer-determinism
+  test's seed moved from 15 to 28: under the new rules 15's match no longer reaches the
+  catch the test exists to cover, while 28's catches by tick 1,190.
+- Amended in section 2 of [the design](../architect_ascent_design.md).

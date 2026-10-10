@@ -47,7 +47,8 @@ use crate::protocol::WireIntent;
 /// wards and knows by its real sight, so the same frames make a different match.
 /// Version 16 carries frozen cosmetic looks and enforces canonical Ascent rosters.
 /// Version 17 separates Architect connections and authoritative desk commands from bodies.
-pub const LAN_PROTOCOL_VERSION: u16 = 17;
+/// Version 18 adds the Architect's discard to the seat commands (2026-10-10).
+pub const LAN_PROTOCOL_VERSION: u16 = 18;
 pub const DEFAULT_LAN_PORT: u16 = 47_624;
 pub const MAX_DATAGRAM: usize = 1_200;
 pub const INPUT_LEAD_TICKS: u64 = 3;

@@ -29,6 +29,9 @@ pub enum WireSeatCommand {
         kind: RequestKind,
         target: HexCoord,
     },
+    Discard {
+        card: u32,
+    },
     Acknowledge {
         author: PlayerId,
         created_at: u64,
@@ -54,6 +57,9 @@ impl WireSeatCommand {
                 rotation,
             },
             SeatCommand::Architect(ArchitectCommand::Requisition) => Self::Requisition,
+            SeatCommand::Architect(ArchitectCommand::Discard { card }) => {
+                Self::Discard { card: card.0 }
+            }
             SeatCommand::Request { kind, target } => Self::Request { kind, target },
             SeatCommand::Acknowledge { author, created_at } => {
                 Self::Acknowledge { author, created_at }
@@ -77,6 +83,9 @@ impl WireSeatCommand {
                 rotation,
             }),
             Self::Requisition => SeatCommand::Architect(ArchitectCommand::Requisition),
+            Self::Discard { card } => {
+                SeatCommand::Architect(ArchitectCommand::Discard { card: CardId(card) })
+            }
             Self::Request { kind, target } => SeatCommand::Request { kind, target },
             Self::Acknowledge { author, created_at } => {
                 SeatCommand::Acknowledge { author, created_at }
@@ -113,6 +122,10 @@ impl WireSeatCommand {
                 put_u16(out, author.0);
                 put_u64(out, created_at);
             }
+            Self::Discard { card } => {
+                out.push(5);
+                put_u32(out, card);
+            }
         }
     }
 
@@ -139,6 +152,9 @@ impl WireSeatCommand {
             4 => Self::Acknowledge {
                 author: PlayerId(cursor.u16()?),
                 created_at: cursor.u64()?,
+            },
+            5 => Self::Discard {
+                card: cursor.u32()?,
             },
             _ => return Err(LanCodecError::InvalidValue),
         })
@@ -188,6 +204,7 @@ mod tests {
                 rotation: 5,
             },
             WireSeatCommand::Requisition,
+            WireSeatCommand::Discard { card: 70_001 },
             WireSeatCommand::Acknowledge {
                 author: PlayerId(3),
                 created_at: u64::MAX - 1,

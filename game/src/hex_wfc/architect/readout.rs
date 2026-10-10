@@ -206,8 +206,7 @@ pub(super) fn sync(
                 lifted.map_or_else(String::new, |(_, card)| {
                     format!(
                         "{}  /  {}",
-                        card.district
-                            .map_or("any floor", |district| district.label()),
+                        words::card_district(card),
                         words::card_detail(card.kind)
                     )
                 }),
@@ -314,10 +313,7 @@ pub(super) fn sync(
         };
         let said = match line {
             CardLine::Name => words::card_name(card.kind).to_owned(),
-            CardLine::District => card
-                .district
-                .map_or("any floor", |district| district.label())
-                .to_ascii_uppercase(),
+            CardLine::District => words::card_district(*card).to_ascii_uppercase(),
             CardLine::Detail => words::card_detail(card.kind).to_owned(),
             CardLine::Fit => {
                 let index = slot.map_or(0, |slot| slot.0);

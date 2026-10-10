@@ -24,6 +24,12 @@ pub enum ArchitectCommand {
         rotation: u8,
     },
     Requisition,
+    /// Put one card from the hand on the discard pile and draw its replacement, at the
+    /// price of the ordinary placement cooldown (2026-10-10): cards that will not fit
+    /// now cycle quickly, without the requisition's Guardian.
+    Discard {
+        card: CardId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

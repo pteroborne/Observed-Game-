@@ -643,6 +643,13 @@ impl ArchitectLab {
                 (card, target, rotation)
             }
             ArchitectCommand::Requisition => return None,
+            ArchitectCommand::Discard { card } => {
+                if cooldown > 0 && !self.has_setup_allowance() {
+                    return Some(CommandRefusal::Cooldown);
+                }
+                return (!deck.hand.iter().any(|held| held.id == card))
+                    .then_some(CommandRefusal::CardNotInHand);
+            }
         };
         let Some(card) = deck.hand.iter().find(|held| held.id == card).copied() else {
             return Some(CommandRefusal::CardNotInHand);
@@ -681,10 +688,10 @@ impl ArchitectLab {
         }
 
         match card.kind {
+            // Ordinary tiles and stairs take the district of the floor they are played on
+            // (2026-10-10): the district is the floor's identity, not a card's constraint.
+            // Wonders keep theirs.
             CardKind::Tile(shape) => {
-                if card.district != Some(self.district(target.level)) {
-                    return Some(CommandRefusal::WrongDistrict);
-                }
                 if self.fixed_structure(target) {
                     return Some(CommandRefusal::FixedStructure);
                 }
@@ -715,9 +722,6 @@ impl ArchitectLab {
                 (!fits).then_some(CommandRefusal::NoLocalAttachment)
             }
             CardKind::Stair => {
-                if card.district != Some(self.district(target.level)) {
-                    return Some(CommandRefusal::WrongDistrict);
-                }
                 // A stair is a climb composition (`docs/climb_compositions_plan.md`): three
                 // cells along the flight on this floor and a landing above the last. One
                 // card, four cells, and every one of them has to be buildable.
@@ -1179,6 +1183,32 @@ impl ArchitectLab {
                         ),
                         held.label(),
                         rotation % 6
+                    ),
+                );
+            }
+            ArchitectCommand::Discard { card } => {
+                let held = self
+                    .deck
+                    .hand
+                    .iter()
+                    .find(|held| held.id == card)
+                    .copied()
+                    .expect("legality proved the card is held");
+                assert!(self.deck.spend(card), "legality proved the card is held");
+                if !self.has_setup_allowance() {
+                    self.cooldown = ARCHITECT_COOLDOWN_TICKS;
+                }
+                self.command_log.push((self.tick, command));
+                self.record_event(
+                    LabEventKind::Played,
+                    None,
+                    &format!(
+                        "{} discarded {}.",
+                        team.map_or_else(
+                            || "Rogue".into(),
+                            |team| format!("Team {} Architect", team.0 + 1)
+                        ),
+                        held.label()
                     ),
                 );
             }

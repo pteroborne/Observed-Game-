@@ -83,6 +83,11 @@ Observers currently occupy, selected deterministically from that floor's Guardia
 budget. The release is public to every faction. A requisition neither starts nor
 bypasses the placement cooldown.
 
+*Amended 2026-10-10* ([solo playtest](playtests/2026-10-10-solo-playtest.md)): a seat may
+also **discard** one card from hand and draw its replacement, at the price of the
+ordinary placement cooldown. Nothing is built and nothing is disturbed, so cards that
+will not fit now cycle quickly without the requisition's Guardian.
+
 The two redraw paths are deliberately different bargains. The room is earned by
 Observers physically reaching and holding a location, and costs nothing. The
 requisition is available instantly and costs pressure. Because refill already
@@ -107,7 +112,10 @@ For an ordinary tile card:
 2. The Architect chooses a known target and one of six rotations.
 3. A new tile must attach to at least one existing boundary; a replacement must
    retain at least one locally valid attachment.
-4. The target floor's district must match the card.
+4. The target floor's district must match the card. *Amended 2026-10-10:* ordinary
+   tiles and stairs take the district of the floor they are played on, so this applies
+   to wonders and special rooms alone. A district is a floor's identity, not a card's
+   constraint, and a hand dealt for other floors no longer sits dead.
 5. Seed, card identity, target, rotation, and world revision deterministically select
    the compatible authored WFC variant.
 

@@ -357,6 +357,8 @@ pub fn run_mode_playtest(mode: ArchitectMode, policy: PowerPolicy, max_beats: u6
                     ArchitectCommand::Requisition => {
                         stats.requisitions_taken += 1;
                     }
+                    // Nothing built, nothing disturbed: a card cycled.
+                    ArchitectCommand::Discard { .. } => {}
                 }
             }
             prev_commands_len = current_commands_len;

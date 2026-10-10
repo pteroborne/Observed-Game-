@@ -122,6 +122,18 @@ pub(super) fn rogue_orders(rules: &ArchitectLab) -> String {
     })
 }
 
+/// Where a card may be played, as its district line says it: ordinary tiles and stairs
+/// take the district of whatever floor they are played on (2026-10-10).
+#[must_use]
+pub(super) fn card_district(card: observed_match::ascent::sim::Card) -> &'static str {
+    match card.kind {
+        CardKind::Tile(_) | CardKind::Stair => "any floor",
+        _ => card
+            .district
+            .map_or("any floor", |district| district.label()),
+    }
+}
+
 /// A desk button's label, naming the key or the controller button that does the same.
 #[must_use]
 pub(super) const fn button_label(action: DeskButton, pad: bool) -> &'static str {
@@ -132,6 +144,8 @@ pub(super) const fn button_label(action: DeskButton, pad: bool) -> &'static str 
         (DeskButton::GoToFit, true) => "GO TO A FLOOR IT FITS",
         (DeskButton::Observers, false) => "GO TO YOUR OBSERVERS' FLOOR   [O]",
         (DeskButton::Observers, true) => "GO TO YOUR OBSERVERS' FLOOR",
+        (DeskButton::Discard, false) => "DISCARD AND DRAW   [X]",
+        (DeskButton::Discard, true) => "DISCARD AND DRAW   [X]",
         (DeskButton::TurnLeft, false) => "Q   TURN",
         (DeskButton::TurnLeft, true) => "LB   TURN",
         (DeskButton::TurnRight, false) => "TURN   E",
@@ -155,7 +169,7 @@ pub(super) const fn controls(pad: bool, rogue: bool) -> &'static str {
             "LS point  >  A aim  >  LB/RB turn  >  A again play     B back   Y answer   D-pad < > card  ^ v floor   R3 requisition"
         }
         (false, false) => {
-            "1-5 card  >  click a cell to aim  >  Q/E turn  >  Space play     Esc back   F answer   [ / ] floor   R requisition"
+            "1-5 card  >  click a cell to aim  >  Q/E turn  >  Space play     X discard   Esc back   F answer   [ / ] floor   R requisition"
         }
         // Nobody asks the Rogue for help, and a requisition is a team's.
         (true, true) => {
