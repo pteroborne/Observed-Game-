@@ -225,3 +225,16 @@ tuning (hand, cooldown, opening length, route length, floor size, detours) and t
 candidate rules (turns, a draft, a rival) move to a playable web prototype of the
 Architect's floor, where each variant costs a slider rather than a build. Whatever works
 there comes back into the rules.
+
+The prototype is `tools/opening_lab/index.html`, published as
+[Architect Opening Lab](https://claude.ai/artifact/LYoodeznNcB2CdnDUEcNb4). Bot against bot
+on its default floor (16 by 11, four rooms), routes open 65 to 142 seconds in. Building it
+turned up three things the real floor shares:
+
+- **Observers waiting at the end of a route freeze the cells it needs next.** Bots that
+  stood at the route's end stalled it for good; standing a cell back fixes it.
+- **A corner pocket with two doorways can trap the first tile.** A bend between them
+  leaves a cell only a loop fits. Pockets now open by one doorway.
+- **Strict doorways near a shared stair can deadlock.** When both teams build around the
+  stair, the cell in front of its doorway can need a shape that does not exist. The real
+  game allows the mismatch as a contradiction that later retracts.

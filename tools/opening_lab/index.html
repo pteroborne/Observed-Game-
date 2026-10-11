@@ -1,0 +1,829 @@
+<title>Architect Opening Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Saira+Semi+Condensed:wght@500;700&display=swap">
+<style>
+/* Layout: the Architect's desk, abridged. The board takes the room; a side column holds the
+   clock, the hand and the run's numbers; the rules sit in a drawer under the board. One dark
+   look on purpose: it is the game's desk. */
+:root {
+  --bg: #06090b;
+  --panel: #0b1013;
+  --card: #10171b;
+  --line: #24323a;
+  --text: #ece9dc;
+  --muted: #8fa1a6;
+  --amber: #ffb847;      /* your play, selection */
+  --cyan: #48e8f5;       /* Observers, stations */
+  --green: #61e0ab;      /* the way up, can build */
+  --red: #ff5a4a;        /* refused */
+  --violet: #ad91e6;     /* the rival */
+  --gold: #ffd985;       /* the generator */
+  --display: "Saira Semi Condensed", "Arial Narrow", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.5 var(--mono); }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; padding-block: 14px; padding-inline: 16px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 900px) { .app { grid-template-columns: minmax(0, 1fr); } }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+h1 { font: 700 26px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0; }
+header p { margin: 0; color: var(--muted); max-width: 70ch; }
+.board-wrap { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.board { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+canvas { display: block; width: 100%; height: auto; touch-action: manipulation; cursor: crosshair; }
+.banner { border-bottom: 1px solid var(--line); padding: 8px 14px; text-align: center; }
+.banner b { display: block; font: 700 18px/1.2 var(--display); letter-spacing: .06em; color: var(--amber); }
+.banner span { color: var(--muted); font-size: 12px; }
+.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.row { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.row .v { color: var(--text); }
+.you { color: var(--amber); } .rival { color: var(--violet); } .ok { color: var(--green); } .bad { color: var(--red); }
+.hand { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.cardbtn { background: var(--card); border: 1px solid var(--line); border-radius: 3px; color: var(--text); padding: 4px 2px 6px; font: 11px var(--mono); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.cardbtn canvas { width: 100%; max-width: 56px; cursor: pointer; }
+.cardbtn.sel { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset; }
+.cardbtn.dead { opacity: .45; }
+.cardbtn .k { color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+button.act { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 6px 10px; font: 12px var(--mono); cursor: pointer; }
+button.act:hover, .cardbtn:hover { border-color: var(--muted); }
+button.act.primary { border-color: var(--amber); color: var(--amber); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.meter { height: 4px; background: var(--card); border-radius: 2px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--amber); width: 0; }
+details.rules { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+details.rules summary { cursor: pointer; padding: 10px 12px; font: 700 15px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.rules-body { padding: 0 12px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 16px; }
+.field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.field label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+.field output { color: var(--text); font-variant-numeric: tabular-nums; }
+.field select, .field input[type=number] { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 4px 6px; font: 12px var(--mono); }
+.field input[type=range] { accent-color: var(--amber); width: 100%; }
+.check { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text); }
+.check input { accent-color: var(--amber); margin-top: 3px; }
+.presets { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.log-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 11px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.hint { color: var(--muted); font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="app">
+  <header>
+    <h1>Architect Opening Lab</h1>
+    <p>Floor one of Architect Ascent, as a board: lay a route of tiles from your corner to the stair before and while your Observers walk it. Every rule below is a knob.</p>
+  </header>
+
+  <div class="board-wrap">
+    <div class="board">
+      <div class="banner" id="banner"><b id="bannerTitle">PLANNING 1:30</b><span id="bannerDetail">Lay a route to the stair</span></div>
+      <canvas id="board" width="1100" height="720" aria-label="The floor: hex cells, your corner, the stair"></canvas>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--amber)"></i>your tiles</span>
+      <span><i style="background:var(--violet)"></i>rival tiles</span>
+      <span><i style="background:var(--cyan)"></i>your Observers</span>
+      <span><i style="background:var(--green)"></i>stair (goal), legal cell</span>
+      <span><i style="background:var(--gold)"></i>generator room</span>
+      <span>Keys: 1-5 card, Q/E or wheel turn, click place, X discard, Space pause, R new run</span>
+    </div>
+    <details class="rules" id="rules" open>
+      <summary>Rules and tuning</summary>
+      <div class="rules-body" id="rulesBody"></div>
+    </details>
+  </div>
+
+  <aside class="side">
+    <section class="panel" aria-label="Clock">
+      <div class="row"><span class="label">Phase</span><span class="v" id="phase">PLANNING</span></div>
+      <div class="row"><span>Clock</span><span class="v" id="clock">0:00</span></div>
+      <div class="row"><span>Your seat</span><span class="v" id="seat">READY</span></div>
+      <div class="meter"><i id="seatMeter"></i></div>
+      <div class="row"><span class="you">Your route</span><span class="v" id="gapYou">-</span></div>
+      <div class="row"><span class="rival">Rival route</span><span class="v" id="gapRival">-</span></div>
+    </section>
+    <section class="panel" aria-label="Hand">
+      <div class="row"><span class="label" id="handLabel">Your hand</span><span class="hint" id="rotLabel">turn 1 / 6</span></div>
+      <div class="hand" id="hand"></div>
+      <div class="actions">
+        <button class="act" id="turnL" type="button">Q turn</button>
+        <button class="act" id="turnR" type="button">E turn</button>
+        <button class="act" id="discard" type="button">X discard</button>
+        <button class="act" id="endTurn" type="button" hidden>End turn</button>
+      </div>
+      <div class="hint" id="verdict">Pick a card, then a cell.</div>
+    </section>
+    <section class="panel" aria-label="Run">
+      <div class="row"><span class="label">This run</span><span class="hint" id="seedLabel"></span></div>
+      <div id="stats"></div>
+      <div class="actions">
+        <button class="act primary" id="restart" type="button">R new run</button>
+        <button class="act" id="pause" type="button">Pause</button>
+        <button class="act" id="speed" type="button">Speed 1x</button>
+      </div>
+    </section>
+    <section class="panel" aria-label="Runs log">
+      <div class="row"><span class="label">Runs</span><span class="actions"><button class="act" id="copyLog" type="button">Copy</button><button class="act" id="clearLog" type="button">Clear</button></span></div>
+      <div class="log-wrap"><table id="log"><thead><tr><th>#</th><th>Variant</th><th>Route</th><th>Up</th><th>Wait</th><th>Plays</th><th>Rival up</th></tr></thead><tbody></tbody></table></div>
+      <div class="hint">Route: when your route reached the stair. Up: your first Observer at the stair. Wait: Observer-seconds spent stopped at the end of an unfinished route.</div>
+    </section>
+  </aside>
+</div>
+
+<script>
+"use strict";
+// ---------- Rules: every knob, its default, and the presets ----------
+const KNOBS = [
+  { id: "mode", label: "Placement", type: "select", options: [["realtime", "Real time, cooldown"], ["turns", "Turns, use it or lose it"]], def: "realtime" },
+  { id: "cooldown", label: "Cooldown after a play (s)", type: "range", min: 1, max: 10, step: 0.5, def: 5 },
+  { id: "turnTime", label: "Turn length (s)", type: "range", min: 5, max: 45, step: 1, def: 30 },
+  { id: "opening", label: "Opening (s)", type: "range", min: 0, max: 180, step: 5, def: 90 },
+  { id: "start", label: "Observers start", type: "select", options: [["timer", "When the opening ends"], ["route", "When their route opens"], ["either", "Whichever comes first"]], def: "timer" },
+  { id: "walk", label: "Observer pace (cells/s)", type: "range", min: 0.1, max: 1.5, step: 0.05, def: 0.5 },
+  { id: "observers", label: "Observers per team", type: "range", min: 1, max: 3, step: 1, def: 2 },
+  { id: "cols", label: "Floor columns", type: "range", min: 8, max: 24, step: 1, def: 16 },
+  { id: "rows", label: "Floor rows", type: "range", min: 6, max: 17, step: 1, def: 11 },
+  { id: "stairAt", label: "Stair", type: "select", options: [["centre", "Centre"], ["random", "Random"]], def: "centre" },
+  { id: "rooms", label: "Rooms on the floor", type: "range", min: 0, max: 8, step: 1, def: 4 },
+  { id: "handMode", label: "Cards", type: "select", options: [["hand", "Private hand"], ["market", "Shared face-up market"]], def: "hand" },
+  { id: "handSize", label: "Hand / market size", type: "range", min: 3, max: 7, step: 1, def: 5 },
+  { id: "corridor", label: "Corridors in deck", type: "range", min: 0, max: 12, step: 1, def: 6 },
+  { id: "bend", label: "Bends in deck", type: "range", min: 0, max: 12, step: 1, def: 6 },
+  { id: "junction", label: "Junctions in deck", type: "range", min: 0, max: 12, step: 1, def: 6 },
+  { id: "hall", label: "Halls in deck", type: "range", min: 0, max: 12, step: 1, def: 6 },
+  { id: "dead", label: "Unplayable cards (stairs, wonders)", type: "range", min: 0, max: 12, step: 1, def: 8 },
+  { id: "replace", label: "You may replace your own tiles (unwatched)", type: "check", def: true },
+  { id: "tilesOnly", label: "An unfinished route draws only tiles", type: "check", def: true },
+  { id: "strict", label: "Every doorway must match its neighbour", type: "check", def: true },
+  { id: "freeze", label: "Observers freeze", type: "select", options: [["near", "Their cell and its neighbours"], ["own", "Only the cell they stand on"], ["off", "Nothing"]], def: "near" },
+  { id: "hangBack", label: "Waiting Observers stand a cell back from the route's end", type: "check", def: true },
+  { id: "dark", label: "Dark floor: half pace until a teammate reaches the generator", type: "check", def: false },
+  { id: "rival", label: "Rival team with a bot Architect", type: "check", def: true },
+  { id: "botThink", label: "Bot thinking time (s)", type: "range", min: 0, max: 10, step: 0.5, def: 2 },
+  { id: "seed", label: "Layout seed", type: "number", def: 7 },
+];
+const PRESETS = {
+  "Experiment A": {},
+  "Turns 30 s": { mode: "turns", turnTime: 30 },
+  "Market draft": { handMode: "market" },
+  "Wait for route": { start: "route" },
+  "Big floor": { cols: 24, rows: 17 },
+  "Detour pays": { dark: true, rooms: 5 },
+};
+const defaults = () => Object.fromEntries(KNOBS.map(k => [k.id, k.def]));
+const store = {
+  get(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage refused: the run still plays */ } },
+};
+let cfg = Object.assign(defaults(), store.get("opening-lab-cfg", {}));
+// A knob that changed kind since it was saved takes its default.
+KNOBS.forEach(k => { if (k.type === "select" && !k.options.some(([v]) => v === cfg[k.id])) cfg[k.id] = k.def; });
+
+// ---------- Hex geometry: pointy-top, axial, a parallelogram like the game's lattice ----------
+const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]; // E NE NW W SW SE
+const opp = f => (f + 3) % 6;
+const turn = (mask, r) => ((mask << r) | (mask >> (6 - r))) & 63;
+const has = (mask, f) => (mask >> f) & 1;
+const key = (q, r) => q + "," + r;
+const SHAPES = {
+  corridor: { name: "Corridor", mask: 0b001001 },
+  bend: { name: "Bend", mask: 0b000011 },
+  junction: { name: "Junction", mask: 0b010101 },
+  hall: { name: "Hall", mask: 0b011011 },
+};
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const lateral = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
+
+// ---------- The run ----------
+let S;
+function inBounds(q, r) { return q >= 0 && r >= 0 && q < S.cols && r < S.rows; }
+function cell(q, r) { return S.cells.get(key(q, r)); }
+function neighbor(c, f) { const q = c.q + DIRS[f][0], r = c.r + DIRS[f][1]; return inBounds(q, r) ? cell(q, r) : null; }
+const built = c => c && c.type !== "ground";
+function linked(a, f) { const b = neighbor(a, f); return b && built(a) && built(b) && has(a.doors, f) && has(b.doors, opp(f)) ? b : null; }
+
+function newRun() {
+  const rng = mulberry(Number(cfg.seed) || 1);
+  S = { cols: cfg.cols, rows: cfg.rows, cells: new Map(), time: 0, phase: "opening", paused: false, done: false,
+        selected: 0, rot: 0, hover: null, version: 0, rng: mulberry((Number(cfg.seed) || 1) * 977 + 13),
+        teams: [], market: [], turn: { team: 0, left: cfg.turnTime }, wait: [0, 0] };
+  for (let q = 0; q < S.cols; q++) for (let r = 0; r < S.rows; r++) S.cells.set(key(q, r), { q, r, type: "ground", doors: 0, owner: null });
+  // The stair: its foot, entered by one doorway.
+  const centre = { q: Math.floor(S.cols / 2 - S.rows / 4), r: Math.floor(S.rows / 2) };
+  const stairAt = cfg.stairAt === "centre" ? centre : { q: 2 + Math.floor(rng() * (S.cols - 4)), r: 2 + Math.floor(rng() * (S.rows - 4)) };
+  const stair = cell(Math.max(1, Math.min(S.cols - 2, stairAt.q)), Math.max(1, Math.min(S.rows - 2, stairAt.r)));
+  const entrance = Math.floor(rng() * 6);
+  Object.assign(stair, { type: "stair", doors: 1 << entrance });
+  S.stair = stair;
+  // Two corners, opposite: each team's pocket opens by one doorway, the one facing the
+  // stair. Two doorways onto neighbouring cells at a corner leave a cell only a loop fits.
+  const corners = [cell(0, 0), cell(S.cols - 1, S.rows - 1)];
+  corners.forEach((c, team) => {
+    let best = null;
+    for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && (best === null || lateral(n, stair) < lateral(neighbor(c, best), stair))) best = f; }
+    Object.assign(c, { type: "start", doors: 1 << best, owner: team });
+  });
+  // Rooms: islands of one to three cells, two doorways out each. The first holds the generator.
+  const taken = () => [...S.cells.values()].filter(built);
+  for (let i = 0, tries = 0; i < cfg.rooms && tries < 400; tries++) {
+    const q = 1 + Math.floor(rng() * (S.cols - 2)), r = 1 + Math.floor(rng() * (S.rows - 2));
+    const seed = cell(q, r);
+    if (taken().some(c => lateral(c, seed) < 3)) continue;
+    const group = [seed];
+    const size = 1 + Math.floor(rng() * 3);
+    while (group.length < size) {
+      const from = group[Math.floor(rng() * group.length)], f = Math.floor(rng() * 6), n = neighbor(from, f);
+      if (n && !built(n) && !group.includes(n) && !taken().some(c => lateral(c, n) < 2)) group.push(n); else if (rng() < 0.2) break;
+    }
+    const kind = i === 0 ? "generator" : i === 1 ? "station" : "room";
+    group.forEach(c => Object.assign(c, { type: "room", kind, doors: 0, group: i }));
+    group.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && group.includes(n)) c.doors |= 1 << f; } });
+    const outs = [];
+    group.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n)) outs.push([c, f]); } });
+    for (let d = 0; d < 2 && outs.length; d++) { const [c, f] = outs.splice(Math.floor(rng() * outs.length), 1)[0]; c.doors |= 1 << f; }
+    i++;
+  }
+  // Decks, hands, Observers.
+  const deck = () => {
+    const cards = [];
+    for (const shape of Object.keys(SHAPES)) for (let i = 0; i < cfg[shape]; i++) cards.push({ shape });
+    for (let i = 0; i < cfg.dead; i++) cards.push({ shape: null, name: i % 2 ? "Wonder" : "Stair" });
+    shuffle(cards); return cards;
+  };
+  const teams = cfg.rival ? 2 : 1;
+  const shared = deck();
+  for (let t = 0; t < teams; t++) {
+    const team = { id: t, start: corners[t], deck: cfg.handMode === "market" ? shared : deck(), discard: [], hand: [], cooldown: 0, think: cfg.botThink,
+                   walkers: [], stats: { plays: 0, discards: 0, routeAt: null, upAt: null, allUpAt: null, poweredAt: null, wait: 0, ready: 0 } };
+    for (let i = 0; i < cfg.observers; i++) team.walkers.push({ at: team.start, next: null, progress: 0, path: [], arrived: false });
+    S.teams.push(team);
+  }
+  if (cfg.handMode === "market") { S.market = []; fillMarket(); }
+  else S.teams.forEach(t => { drawTo(t, true); });
+  S.dist = null;
+  touch();
+  document.getElementById("seedLabel").textContent = "seed " + cfg.seed + ", " + S.cols + "x" + S.rows;
+  layout(); renderHand(); renderStats();
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(S.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
+function takeCard(team, preferTile) {
+  const pile = cfg.handMode === "market" ? S.teams[0].deck : team.deck;
+  if (!pile.length && team.discard.length) { pile.push(...team.discard.splice(0)); shuffle(pile); }
+  if (!pile.length) return null;
+  if (preferTile) { const i = pile.findLastIndex(c => c.shape); if (i >= 0) return pile.splice(i, 1)[0]; }
+  return pile.pop();
+}
+function drawTo(team, opening) {
+  while (team.hand.length < cfg.handSize) {
+    const card = takeCard(team, opening || (cfg.tilesOnly && gap(team.id) > 0));
+    if (!card) break; team.hand.push(card);
+  }
+}
+function fillMarket() {
+  while (S.market.length < cfg.handSize) {
+    const tilesOnly = S.time === 0 || (cfg.tilesOnly && S.teams.some(t => gap(t.id) > 0));
+    const card = takeCard(S.teams[0], tilesOnly); if (!card) break; S.market.push(card);
+  }
+}
+const cardsOf = team => cfg.handMode === "market" ? S.market : team.hand;
+
+// ---------- The floor's graph: what is walkable, how far each ground cell is from joining the stair ----------
+function touch() { S.version++; S.dist = null; S.legalCache = null; }
+function walkable(from) {
+  const seen = new Set([from]), open = [from];
+  while (open.length) { const c = open.pop(); for (let f = 0; f < 6; f++) { const n = linked(c, f); if (n && !seen.has(n)) { seen.add(n); open.push(n); } } }
+  return seen;
+}
+function buildDistances() {
+  if (S.dist) return S.dist;
+  const network = walkable(S.stair), steps = [];
+  network.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && has(c.doors, f)) steps.push(n); } });
+  const dist = new Map(steps.map(c => [c, 0])), queue = [...steps];
+  while (queue.length) { const c = queue.shift(); for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && !dist.has(n)) { dist.set(n, dist.get(c) + 1); queue.push(n); } } }
+  S.dist = { network, dist };
+  return S.dist;
+}
+function teamGround(team) {
+  const t = S.teams[team], ground = new Set();
+  const froms = [t.start, ...t.walkers.filter(w => !w.arrived).map(w => w.at)];
+  froms.forEach(f => walkable(f).forEach(c => ground.add(c)));
+  return ground;
+}
+function frontier(ground) {
+  const out = new Set();
+  ground.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && has(c.doors, f)) out.add(n); } });
+  return out;
+}
+// Tiles a team's route is short of the stair; 0 once it can walk there.
+function gap(team) {
+  if (!S || !S.teams[team]) return null;
+  const ground = teamGround(team);
+  if (ground.has(S.stair)) return 0;
+  const { dist } = buildDistances();
+  let best = Infinity;
+  frontier(ground).forEach(c => { if (dist.has(c)) best = Math.min(best, dist.get(c) + 1); });
+  return best === Infinity ? null : best;
+}
+
+// ---------- Legality ----------
+function frozen(c) {
+  if (cfg.freeze === "off" || cfg.freeze === false || S.phase === "opening") return false;
+  const reach = cfg.freeze === "own" ? 0 : 1;
+  return S.teams.some(t => t.walkers.some(w => !w.arrived && lateral(w.at, c) <= reach));
+}
+function refusal(c, mask, team = 0) {
+  if (!c) return "that is off the floor";
+  const replacing = c.type === "tile" && cfg.replace && c.owner === team;
+  if (built(c) && !replacing) return c.type === "tile" ? "that tile is not yours to replace" : "something is built there";
+  if (replacing && c.doors === mask) return "it is already that shape";
+  if (frozen(c)) return "an Observer is watching that cell";
+  let attaches = false;
+  for (let f = 0; f < 6; f++) {
+    const n = neighbor(c, f);
+    if (!n) { if (has(mask, f)) return "a doorway would open onto the floor's edge"; continue; }
+    if (!built(n)) continue;
+    const mine = has(mask, f), theirs = has(n.doors, opp(f));
+    if (mine && theirs) attaches = true;
+    else if (cfg.strict && mine !== theirs) return "a doorway would meet a wall";
+  }
+  return attaches ? null : "it joins no open doorway";
+}
+function legalCells(card) {
+  if (!card || !card.shape) return new Map();
+  const cacheKey = S.version + ":" + card.shape + ":" + S.phase + ":" + Math.floor(S.time * 4);
+  if (S.legalCache && S.legalCache.key === cacheKey) return S.legalCache.cells;
+  const cells = new Map();
+  S.cells.forEach(c => {
+    if (built(c) && !(c.type === "tile" && cfg.replace && c.owner === 0)) return;
+    const rots = [];
+    for (let r = 0; r < 6; r++) if (!refusal(c, turn(SHAPES[card.shape].mask, r))) rots.push(r);
+    if (rots.length) cells.set(c, rots);
+  });
+  S.legalCache = { key: cacheKey, cells };
+  return cells;
+}
+
+// ---------- Plays ----------
+function canAct(team) {
+  if (S.done) return false;
+  if (cfg.mode === "turns") return S.turn.team === team;
+  return S.teams[team].cooldown <= 0;
+}
+function spend(team, index) {
+  const t = S.teams[team], cards = cardsOf(t), card = cards.splice(index, 1)[0];
+  (cfg.handMode === "market" ? S.teams[0] : t).discard.push(card);
+  if (cfg.handMode === "market") fillMarket(); else drawTo(t, false);
+  afterAct(team);
+}
+function afterAct(team) {
+  const t = S.teams[team];
+  if (cfg.mode === "turns") endTurn(); else t.cooldown = cfg.cooldown;
+  t.think = cfg.botThink;
+}
+function play(team, index, c, rot) {
+  const t = S.teams[team], card = cardsOf(t)[index];
+  if (!canAct(team) || !card || !card.shape) return "not now";
+  const mask = turn(SHAPES[card.shape].mask, rot), why = refusal(c, mask, team);
+  if (why) return why;
+  Object.assign(c, { type: "tile", doors: mask, owner: team, shape: card.shape });
+  t.stats.plays++;
+  touch(); spend(team, index); noteRoutes();
+  return null;
+}
+function discard(team, index) {
+  const t = S.teams[team];
+  if (!canAct(team) || !cardsOf(t)[index]) return false;
+  t.stats.discards++; spend(team, index); return true;
+}
+function endTurn() {
+  const teams = S.teams.length;
+  S.turn = { team: (S.turn.team + 1) % teams, left: cfg.turnTime };
+  if (S.turn.team !== 0) S.teams[S.turn.team].think = cfg.botThink;
+}
+function noteRoutes() {
+  S.teams.forEach(t => { if (t.stats.routeAt === null && gap(t.id) === 0) t.stats.routeAt = S.time; });
+}
+
+// ---------- The rival's bot Architect: the game's opening rule, lean ----------
+function botMove(team) {
+  const t = S.teams[team], cards = cardsOf(t);
+  const ground = teamGround(team);
+  if (ground.has(S.stair)) {
+    // Its route is open: build nothing more on this floor, keep the hand moving.
+    const dead = cards.findIndex(c => !c.shape);
+    if (dead >= 0) discard(team, dead); else if (cfg.mode === "turns") endTurn(); else t.cooldown = cfg.cooldown;
+    return;
+  }
+  const { network, dist } = buildDistances();
+  let best = null;
+  frontier(ground).forEach(c => {
+    if (!dist.has(c)) return;
+    cards.forEach((card, index) => {
+      if (!card.shape) return;
+      for (let r = 0; r < 6; r++) {
+        const mask = turn(SHAPES[card.shape].mask, r);
+        if (refusal(c, mask, team)) continue;
+        let joinsGround = false, arrives = false, ahead = 0, side = 0, away = 0;
+        for (let f = 0; f < 6; f++) {
+          if (!has(mask, f)) continue;
+          const n = neighbor(c, f);
+          if (!n) continue;
+          if (built(n) && has(n.doors, opp(f))) { if (ground.has(n)) joinsGround = true; if (network.has(n)) arrives = true; }
+          else if (!built(n) && dist.has(n) && dist.get(n) < dist.get(c)) ahead++;
+          else if (!built(n) && dist.has(n) && dist.get(n) === dist.get(c)) side++;
+          else if (!built(n) && dist.has(n)) away++;
+        }
+        if (!joinsGround || (!arrives && !ahead && !side && !away)) continue;
+        // Closer first; sideways, round a room, if not; a step away, out of a pocket, last.
+        const score = [arrives ? 0 : ahead ? 1 : side ? 2 : 3, dist.get(c), -ahead];
+        if (!best || lexLess(score, best.score)) best = { score, index, c, r };
+      }
+    });
+  });
+  if (best) play(team, best.index, best.c, best.r);
+  else { const i = cards.findIndex(c => !c.shape); discard(team, i >= 0 ? i : 0); }
+}
+function lexLess(a, b) { for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return false; }
+
+// ---------- Observers walk what is built ----------
+function stepWalkers(dt) {
+  const { dist } = buildDistances();
+  S.teams.forEach(t => {
+    const routed = t.stats.routeAt !== null;
+    const started = cfg.start === "timer" ? S.phase === "run" : cfg.start === "route" ? routed : S.phase === "run" || routed;
+    if (!started) return;
+    const powered = !cfg.dark || t.stats.poweredAt !== null;
+    const pace = cfg.walk * (powered ? 1 : 0.5);
+    t.walkers.forEach(w => {
+      if (w.arrived) return;
+      if (w.next) {
+        w.progress += pace * dt;
+        if (w.progress >= 1) { w.at = w.next; w.next = null; w.progress = 0; if (w.at === S.stair) { w.arrived = true; markUp(t); return; } if (w.at.kind === "generator" && t.stats.poweredAt === null) t.stats.poweredAt = S.time; }
+        return;
+      }
+      const path = route(w.at, t, dist);
+      if (path && path.length > 1) { w.next = path[1]; w.progress = 0; }
+      else { t.stats.wait += dt; }
+    });
+  });
+}
+function markUp(t) {
+  if (t.stats.upAt === null) t.stats.upAt = S.time;
+  if (t.walkers.every(w => w.arrived) && t.stats.allUpAt === null) t.stats.allUpAt = S.time;
+}
+// Toward the stair if it can be walked to; otherwise toward the end of the route nearest joining it.
+function route(from, t, dist) {
+  const prev = new Map([[from, null]]), queue = [from];
+  let goal = null, bestEnd = null, bestScore = Infinity;
+  while (queue.length) {
+    const c = queue.shift();
+    if (c === S.stair) { goal = c; break; }
+    let score = Infinity;
+    for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && has(c.doors, f) && dist.has(n)) score = Math.min(score, dist.get(n)); }
+    if (score < bestScore) { bestScore = score; bestEnd = c; }
+    for (let f = 0; f < 6; f++) { const n = linked(c, f); if (n && !prev.has(n)) { prev.set(n, c); queue.push(n); } }
+  }
+  const end = goal || bestEnd;
+  if (!end) return null;
+  const path = [];
+  for (let c = end; c; c = prev.get(c)) path.unshift(c);
+  // Waiting for the route, stand back from its end, out of the Architect's way.
+  if (!goal && cfg.hangBack && path.length > 1) path.pop();
+  return path;
+}
+
+// ---------- The clock ----------
+const STEP = 1 / 30;
+let speed = 1, last = performance.now(), acc = 0;
+function tick(dt) {
+  if (S.done || S.paused) return;
+  S.time += dt;
+  if (S.phase === "opening" && S.time >= cfg.opening) S.phase = "run";
+  const you = S.teams[0];
+  if (cfg.mode === "realtime") {
+    S.teams.forEach(t => { t.cooldown = Math.max(0, t.cooldown - dt); });
+    if (you.cooldown <= 0 && cardsOf(you).some(c => c.shape)) you.stats.ready += dt;
+  } else {
+    S.turn.left -= dt;
+    if (S.turn.team === 0) you.stats.ready += dt;
+    if (S.turn.left <= 0) endTurn();
+  }
+  // Bots: wait their thinking time once able, then move.
+  S.teams.slice(1).forEach(t => {
+    if (!canAct(t.id)) return;
+    t.think -= dt;
+    if (t.think <= 0) botMove(t.id);
+  });
+  stepWalkers(dt);
+  noteRoutes();
+  const everyone = S.teams.every(t => t.walkers.every(w => w.arrived));
+  if (you.walkers.every(w => w.arrived) && (everyone || S.time > (you.stats.allUpAt ?? 0) + 30)) finish();
+  if (S.time > 900) finish();
+}
+function frame(now) {
+  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  acc += dt * speed;
+  while (acc >= STEP) { tick(STEP); acc -= STEP; }
+  draw(); renderStatus();
+  requestAnimationFrame(frame);
+}
+
+// ---------- Drawing ----------
+const canvas = document.getElementById("board"), ctx = canvas.getContext("2d");
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+let G = { size: 20, ox: 0, oy: 0 };
+function layout() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth || 1000;
+  const sqrt3 = Math.sqrt(3);
+  const unitsW = sqrt3 * (S.cols + (S.rows - 1) / 2), unitsH = 1.5 * (S.rows - 1) + 2;
+  const size = Math.min((w - 24) / unitsW, 680 / unitsH);
+  const h = Math.ceil(size * unitsH + 24);
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); canvas.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  G = { size, ox: (w - size * unitsW) / 2 + size * sqrt3 / 2, oy: 12 + size };
+}
+function centre(c) { const s = G.size; return [G.ox + s * Math.sqrt(3) * (c.q + c.r / 2), G.oy + s * 1.5 * c.r]; }
+function hexPath(x, y, s) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); ctx.lineTo(x + s * Math.cos(a), y + s * Math.sin(a)); } ctx.closePath(); }
+function doorPoint(x, y, s, f) { const a = -Math.PI / 3 * f, d = s * Math.sqrt(3) / 2; return [x + d * Math.cos(a), y + d * Math.sin(a)]; }
+function drawTile(x, y, s, doors, fill, path, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  hexPath(x, y, s * 0.94); ctx.fillStyle = fill; ctx.fill();
+  ctx.strokeStyle = path; ctx.lineCap = "round"; ctx.lineWidth = s * 0.36;
+  for (let f = 0; f < 6; f++) if (has(doors, f)) { const [px, py] = doorPoint(x, y, s * 0.98, f); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(px, py); ctx.stroke(); }
+  ctx.beginPath(); ctx.arc(x, y, s * 0.2, 0, Math.PI * 2); ctx.fillStyle = path; ctx.fill();
+  ctx.globalAlpha = 1;
+}
+function draw() {
+  const w = canvas.clientWidth, h = canvas.height / (window.devicePixelRatio || 1);
+  ctx.clearRect(0, 0, w, h);
+  const s = G.size, you = S.teams[0];
+  const card = cardsOf(you)[S.selected];
+  const legal = canAct(0) ? legalCells(card) : new Map();
+  const { dist } = buildDistances();
+  const showDist = document.getElementById("k-showDist")?.checked;
+  S.cells.forEach(c => {
+    const [x, y] = centre(c);
+    if (c.type === "ground") {
+      hexPath(x, y, s * 0.94); ctx.fillStyle = frozen(c) ? "#103038" : "#141d22"; ctx.fill();
+      ctx.strokeStyle = "#26343d"; ctx.lineWidth = 1; ctx.stroke();
+      if (showDist && dist.has(c)) { ctx.fillStyle = "#3d4f57"; ctx.font = `${Math.max(9, s * 0.42)}px ${css("--mono")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(dist.get(c) + 1, x, y); }
+      if (legal.has(c)) {
+        const fitsNow = legal.get(c).includes(S.rot);
+        ctx.beginPath(); ctx.arc(x, y, s * (fitsNow ? 0.22 : 0.12), 0, Math.PI * 2);
+        ctx.fillStyle = fitsNow ? css("--green") : "#2f5a4b"; ctx.fill();
+      }
+    } else if (c.type === "tile") {
+      drawTile(x, y, s, c.doors, c.owner === 0 ? "#3a2c16" : "#2a2440", c.owner === 0 ? css("--amber") : css("--violet"));
+      if (legal.has(c) && legal.get(c).includes(S.rot)) { hexPath(x, y, s * 0.9); ctx.strokeStyle = css("--green"); ctx.lineWidth = 1.5; ctx.stroke(); }
+    } else if (c.type === "room") {
+      const tint = c.kind === "generator" ? css("--gold") : c.kind === "station" ? css("--cyan") : "#9aa7a8";
+      drawTile(x, y, s, c.doors, "#1d2629", "#56666a");
+      ctx.beginPath(); ctx.arc(x, y, s * 0.3, 0, Math.PI * 2); ctx.fillStyle = tint; ctx.globalAlpha = c.kind === "room" ? 0.25 : 0.9; ctx.fill(); ctx.globalAlpha = 1;
+    } else if (c.type === "start") {
+      drawTile(x, y, s, c.doors, "#14262a", c.owner === 0 ? css("--amber") : css("--violet"));
+    } else if (c.type === "stair") {
+      drawTile(x, y, s, c.doors, "#103326", css("--green"));
+      ctx.strokeStyle = css("--green"); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x + s * 0.1, y + s * 0.15); ctx.lineTo(x + s * 0.1, y - s * 1.1); ctx.stroke();
+      ctx.fillStyle = css("--green"); ctx.beginPath(); ctx.moveTo(x + s * 0.1, y - s * 1.1); ctx.lineTo(x + s * 0.75, y - s * 0.9); ctx.lineTo(x + s * 0.1, y - s * 0.7); ctx.fill();
+    }
+  });
+  // The ghost of the play being made.
+  if (S.hover && card && card.shape && (!built(S.hover) || (cfg.replace && S.hover.type === "tile" && S.hover.owner === 0))) {
+    const [x, y] = centre(S.hover), mask = turn(SHAPES[card.shape].mask, S.rot);
+    const ok = canAct(0) && !refusal(S.hover, mask);
+    drawTile(x, y, s, mask, ok ? "#5a4214" : "#4a1714", ok ? css("--amber") : css("--red"), 0.85);
+  }
+  // Observers.
+  S.teams.forEach(t => t.walkers.forEach((wk, i) => {
+    if (wk.arrived) return;
+    let [x, y] = centre(wk.at);
+    if (wk.next) { const [nx, ny] = centre(wk.next); x += (nx - x) * wk.progress; y += (ny - y) * wk.progress; }
+    x += (i - (t.walkers.length - 1) / 2) * s * 0.32;
+    ctx.beginPath(); ctx.arc(x, y, s * 0.24, 0, Math.PI * 2);
+    ctx.fillStyle = t.id === 0 ? css("--cyan") : css("--violet"); ctx.fill();
+    ctx.strokeStyle = "#06090b"; ctx.lineWidth = 2; ctx.stroke();
+  }));
+}
+
+// ---------- Panels ----------
+const fmt = t => t === null || t === undefined ? "-" : Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+const gapWords = g => g === null ? "no way through" : g === 0 ? "open to the stair" : g + (g === 1 ? " tile" : " tiles") + " short";
+function renderStatus() {
+  const you = S.teams[0];
+  const openingLeft = Math.max(0, cfg.opening - S.time);
+  const phase = S.done ? "DONE" : S.phase === "opening" ? "PLANNING" : "WALKING";
+  document.getElementById("phase").textContent = phase;
+  document.getElementById("clock").textContent = fmt(S.time);
+  let seat, fill;
+  if (cfg.mode === "turns") {
+    seat = S.turn.team === 0 ? "YOUR TURN  " + Math.ceil(S.turn.left) + " s" : "RIVAL'S TURN";
+    fill = S.turn.team === 0 ? S.turn.left / cfg.turnTime : 0;
+  } else {
+    seat = you.cooldown > 0 ? "RECHARGING " + you.cooldown.toFixed(1) + " s" : "READY";
+    fill = 1 - you.cooldown / cfg.cooldown;
+  }
+  document.getElementById("seat").textContent = seat;
+  document.getElementById("seatMeter").style.width = Math.round(Math.max(0, Math.min(1, fill)) * 100) + "%";
+  const gy = gap(0), gr = S.teams[1] ? gap(1) : undefined;
+  const elY = document.getElementById("gapYou"); elY.textContent = gapWords(gy); elY.className = "v " + (gy === 0 ? "ok" : "");
+  document.getElementById("gapRival").textContent = gr === undefined ? "no rival" : gapWords(gr);
+  document.getElementById("endTurn").hidden = cfg.mode !== "turns";
+  const title = document.getElementById("bannerTitle"), detail = document.getElementById("bannerDetail"), banner = document.getElementById("banner");
+  if (S.done) { title.textContent = "RUN OVER"; detail.textContent = "Your Observers reached the stair at " + fmt(you.stats.upAt); }
+  else if (S.phase === "opening") { title.textContent = "PLANNING  " + fmt(Math.ceil(openingLeft)); detail.textContent = "Your Observers stand. Route: " + gapWords(gy); }
+  else if (gy > 0 || gy === null) { title.textContent = "THE ROUTE IS NOT FINISHED"; detail.textContent = "Your Observers wait at its end. Route: " + gapWords(gy); }
+  else { title.textContent = "WALKING"; detail.textContent = "Route open. " + you.walkers.filter(w => w.arrived).length + " / " + you.walkers.length + " at the stair"; }
+  if (S.statsAt !== Math.floor(S.time)) { S.statsAt = Math.floor(S.time); renderStats(); }
+  // The hand redraws when it changes, not on a clock, so a click is never lost to a redraw.
+  const handNow = cardsOf(you).map(c => c.shape || c.name).join() + ":" + S.selected + ":" + S.rot;
+  if (handNow !== S.handShown) renderHand();
+}
+function renderStats() {
+  const rows = S.teams.map(t => {
+    const s = t.stats, who = t.id === 0 ? "You" : "Rival";
+    return `<div class="row"><span class="${t.id === 0 ? "you" : "rival"}">${who}</span><span class="v">${s.plays} plays, ${s.discards} discards</span></div>
+      <div class="row"><span>route open / first up</span><span class="v">${fmt(s.routeAt)} / ${fmt(s.upAt)}</span></div>
+      <div class="row"><span>Observers waiting</span><span class="v">${Math.round(s.wait)} s</span></div>`;
+  }).join("");
+  const you = S.teams[0];
+  document.getElementById("stats").innerHTML = rows + `<div class="row"><span>You, ready but not playing</span><span class="v">${Math.round(you.stats.ready)} s</span></div>`;
+}
+function cardCanvas(card, highlight) {
+  const c = document.createElement("canvas"); c.width = 112; c.height = 112;
+  const g = c.getContext("2d"), s = 44, x = 56, y = 56;
+  g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); g.lineTo(x + s * Math.cos(a), y + s * Math.sin(a)); } g.closePath();
+  g.fillStyle = card.shape ? "#1c1710" : "#15191b"; g.fill();
+  if (card.shape) {
+    const mask = turn(SHAPES[card.shape].mask, highlight ? S.rot : 0);
+    g.strokeStyle = css("--amber"); g.lineCap = "round"; g.lineWidth = s * 0.36;
+    for (let f = 0; f < 6; f++) if (has(mask, f)) { const a = -Math.PI / 3 * f, d = s * Math.sqrt(3) / 2 * 0.98; g.beginPath(); g.moveTo(x, y); g.lineTo(x + d * Math.cos(a), y + d * Math.sin(a)); g.stroke(); }
+    g.beginPath(); g.arc(x, y, s * 0.2, 0, Math.PI * 2); g.fillStyle = css("--amber"); g.fill();
+  } else {
+    g.strokeStyle = "#5c6a6e"; g.lineWidth = 6; g.beginPath(); g.moveTo(x - 18, y - 18); g.lineTo(x + 18, y + 18); g.moveTo(x + 18, y - 18); g.lineTo(x - 18, y + 18); g.stroke();
+  }
+  return c;
+}
+function renderHand() {
+  const you = S.teams[0], cards = cardsOf(you), el = document.getElementById("hand");
+  S.handShown = cards.map(c => c.shape || c.name).join() + ":" + S.selected + ":" + S.rot;
+  document.getElementById("handLabel").textContent = cfg.handMode === "market" ? "Shared market" : "Your hand";
+  document.getElementById("rotLabel").textContent = "turn " + (S.rot + 1) + " / 6";
+  if (S.selected >= cards.length) S.selected = Math.max(0, cards.length - 1);
+  el.innerHTML = "";
+  cards.forEach((card, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "cardbtn" + (i === S.selected ? " sel" : "") + (card.shape ? "" : " dead");
+    b.appendChild(cardCanvas(card, i === S.selected));
+    const name = document.createElement("span"); name.textContent = (i + 1) + " " + (card.shape ? SHAPES[card.shape].name : card.name); b.appendChild(name);
+    b.addEventListener("click", () => { S.selected = i; renderHand(); });
+    el.appendChild(b);
+  });
+}
+
+// ---------- Input ----------
+function cellAt(px, py) {
+  const s = G.size, x = (px - G.ox) / s, y = (py - G.oy) / s;
+  const r = y / 1.5, q = x / Math.sqrt(3) - r / 2;
+  // Round axial.
+  let rx = Math.round(q), rz = Math.round(r), ry = Math.round(-q - r);
+  const dx = Math.abs(rx - q), dz = Math.abs(rz - r), dy = Math.abs(ry + q + r);
+  if (dx > dy && dx > dz) rx = -ry - rz; else if (dz > dy) rz = -rx - ry;
+  return inBounds(rx, rz) ? cell(rx, rz) : null;
+}
+function pointer(e) { const rect = canvas.getBoundingClientRect(); return cellAt(e.clientX - rect.left, e.clientY - rect.top); }
+canvas.addEventListener("mousemove", e => { S.hover = pointer(e); });
+canvas.addEventListener("mouseleave", () => { S.hover = null; });
+canvas.addEventListener("wheel", e => { e.preventDefault(); rotate(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+canvas.addEventListener("contextmenu", e => { e.preventDefault(); rotate(1); });
+canvas.addEventListener("click", e => {
+  const c = pointer(e); S.hover = c;
+  const card = cardsOf(S.teams[0])[S.selected];
+  if (!c || !card) return;
+  if (!card.shape) { say("That card cannot be built on this floor. Discard it with X."); return; }
+  // Aiming at a cell it fits only turned: turn it there, as the desk does.
+  const legal = legalCells(card).get(c);
+  let rot = S.rot;
+  if (legal && !legal.includes(rot)) { rot = legal[0]; S.rot = rot; }
+  const why = play(0, S.selected, c, rot);
+  say(why ? "Not there: " + why + "." : "Built.");
+  renderHand(); renderStats();
+});
+function rotate(d) { S.rot = (S.rot + d + 6) % 6; renderHand(); }
+function say(text) { document.getElementById("verdict").textContent = text; }
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input, select")) return;
+  const k = e.key.toLowerCase();
+  if (k >= "1" && k <= "7") { S.selected = Number(k) - 1; renderHand(); }
+  else if (k === "q") rotate(-1);
+  else if (k === "e") rotate(1);
+  else if (k === "x") { if (discard(0, S.selected)) say("Discarded."); renderHand(); }
+  else if (k === "r") newRun();
+  else if (k === " ") { e.preventDefault(); togglePause(); }
+});
+document.getElementById("turnL").addEventListener("click", () => rotate(-1));
+document.getElementById("turnR").addEventListener("click", () => rotate(1));
+document.getElementById("discard").addEventListener("click", () => { if (discard(0, S.selected)) say("Discarded."); renderHand(); });
+document.getElementById("endTurn").addEventListener("click", () => { if (cfg.mode === "turns" && S.turn.team === 0) endTurn(); });
+document.getElementById("restart").addEventListener("click", newRun);
+function togglePause() { S.paused = !S.paused; document.getElementById("pause").textContent = S.paused ? "Resume" : "Pause"; }
+document.getElementById("pause").addEventListener("click", togglePause);
+document.getElementById("speed").addEventListener("click", e => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; e.target.textContent = "Speed " + speed + "x"; });
+
+// ---------- The rules drawer ----------
+function buildRules() {
+  const body = document.getElementById("rulesBody");
+  const presets = document.createElement("div"); presets.className = "presets";
+  presets.innerHTML = '<span class="label">Presets</span>';
+  Object.entries(PRESETS).forEach(([name, over]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "act"; b.textContent = name;
+    b.addEventListener("click", () => { cfg = Object.assign(defaults(), over, { seed: cfg.seed }); store.set("opening-lab-cfg", cfg); syncRules(); newRun(); });
+    presets.appendChild(b);
+  });
+  const apply = document.createElement("button"); apply.type = "button"; apply.className = "act primary"; apply.textContent = "Apply and new run";
+  apply.addEventListener("click", () => { readRules(); newRun(); });
+  const newSeed = document.createElement("button"); newSeed.type = "button"; newSeed.className = "act"; newSeed.textContent = "New layout";
+  newSeed.addEventListener("click", () => { readRules(); cfg.seed = Math.floor(Math.random() * 9000) + 1; syncRules(); store.set("opening-lab-cfg", cfg); newRun(); });
+  presets.append(apply, newSeed);
+  body.appendChild(presets);
+  KNOBS.forEach(k => {
+    const wrap = document.createElement("div"); wrap.className = k.type === "check" ? "check" : "field";
+    if (k.type === "check") {
+      wrap.innerHTML = `<input type="checkbox" id="k-${k.id}"><label for="k-${k.id}">${k.label}</label>`;
+    } else if (k.type === "select") {
+      wrap.innerHTML = `<label for="k-${k.id}">${k.label}</label><select id="k-${k.id}">${k.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
+    } else if (k.type === "range") {
+      wrap.innerHTML = `<label for="k-${k.id}">${k.label}<output id="o-${k.id}"></output></label><input type="range" id="k-${k.id}" min="${k.min}" max="${k.max}" step="${k.step}">`;
+    } else {
+      wrap.innerHTML = `<label for="k-${k.id}">${k.label}</label><input type="number" id="k-${k.id}" min="1" step="1">`;
+    }
+    body.appendChild(wrap);
+    const input = wrap.querySelector("input, select");
+    input.addEventListener("input", () => { if (k.type === "range") document.getElementById("o-" + k.id).textContent = input.value; });
+  });
+  const dist = document.createElement("div"); dist.className = "check";
+  dist.innerHTML = '<input type="checkbox" id="k-showDist"><label for="k-showDist">Show how many tiles each empty cell is from the stair\'s network</label>';
+  body.appendChild(dist);
+  const note = document.createElement("div"); note.className = "hint"; note.style.gridColumn = "1 / -1";
+  note.textContent = "Changes take effect with Apply and new run. The same seed gives the same floor, so variants compare fairly.";
+  body.appendChild(note);
+  syncRules();
+}
+function syncRules() {
+  KNOBS.forEach(k => {
+    const input = document.getElementById("k-" + k.id);
+    if (k.type === "check") input.checked = !!cfg[k.id]; else input.value = cfg[k.id];
+    if (k.type === "range") document.getElementById("o-" + k.id).textContent = cfg[k.id];
+  });
+}
+function readRules() {
+  KNOBS.forEach(k => {
+    const input = document.getElementById("k-" + k.id);
+    cfg[k.id] = k.type === "check" ? input.checked : k.type === "select" ? input.value : Number(input.value);
+  });
+  store.set("opening-lab-cfg", cfg);
+}
+
+// ---------- The runs log ----------
+let log = store.get("opening-lab-log", []);
+function variantName() {
+  const d = defaults(), diffs = KNOBS.filter(k => k.id !== "seed" && cfg[k.id] !== d[k.id]).map(k => k.id + "=" + cfg[k.id]);
+  return diffs.length ? diffs.join(" ") : "Experiment A";
+}
+function finish() {
+  if (S.done) return;
+  S.done = true;
+  const you = S.teams[0], rival = S.teams[1];
+  log.unshift({ n: (log[0]?.n ?? 0) + 1, variant: variantName(), seed: cfg.seed, route: you.stats.routeAt, up: you.stats.upAt, wait: Math.round(you.stats.wait), plays: you.stats.plays, discards: you.stats.discards, ready: Math.round(you.stats.ready), rivalUp: rival ? rival.stats.upAt : null });
+  log = log.slice(0, 40); store.set("opening-lab-log", log); renderLog(); renderStats();
+}
+function renderLog() {
+  document.querySelector("#log tbody").innerHTML = log.map(r => `<tr><td>${r.n}</td><td title="seed ${r.seed}">${r.variant}</td><td>${fmt(r.route)}</td><td>${fmt(r.up)}</td><td>${r.wait} s</td><td>${r.plays}</td><td>${fmt(r.rivalUp)}</td></tr>`).join("");
+}
+document.getElementById("clearLog").addEventListener("click", () => { log = []; store.set("opening-lab-log", log); renderLog(); });
+document.getElementById("copyLog").addEventListener("click", () => {
+  const text = ["run\tvariant\tseed\troute\tup\twait_s\tplays\tdiscards\tready_s\trival_up"].concat(log.map(r => [r.n, r.variant, r.seed, fmt(r.route), fmt(r.up), r.wait, r.plays, r.discards, r.ready, fmt(r.rivalUp)].join("\t"))).join("\n");
+  const done = () => say("Runs copied: paste them to Claude.");
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => say("Copy refused by the browser."));
+});
+
+// ---------- Start ----------
+buildRules();
+newRun();
+renderLog();
+layout();
+window.addEventListener("resize", layout);
+requestAnimationFrame(t => { last = t; frame(t); });
+</script>
