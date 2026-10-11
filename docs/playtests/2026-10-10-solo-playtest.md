@@ -209,3 +209,19 @@ judge. Three cuts that change no choice took the worst from 30 ms: a stair's tur
 skipped where nothing could enter its foot, ground no doorway opens onto is skipped
 before trying any card, and identical builds are judged once. It is still above the
 single-team 4.3 ms, and a separate problem.
+
+### 6. Experiment A, second session: dead cards, and a prototype
+
+Will: "better, but still too difficult". A stair in hand was unplayable, and so was the
+Cistern. Both are refused on open air, and every unbuilt cell of floor one is open air:
+the solver treats the bottom floor as an edge of the building. Only the opening's first
+hand was dealt as tiles; the cards drawn after each play came from the ordinary deck.
+Now, while a team's route is unfinished, every card it draws is a tile
+(`AscentSession::keep_opening_hands_tiled`). Ascent input version **6**, LAN protocol
+**20**.
+
+"I definitely see solid gameplay emerging, but there isn't a clear solution yet." The
+tuning (hand, cooldown, opening length, route length, floor size, detours) and the
+candidate rules (turns, a draft, a rival) move to a playable web prototype of the
+Architect's floor, where each variant costs a slider rather than a build. Whatever works
+there comes back into the rules.

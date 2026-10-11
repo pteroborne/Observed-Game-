@@ -155,6 +155,34 @@ fn bot_architects_lay_both_routes_to_the_stair() {
     panic!("routes open {open:?}, gaps {:?}", gaps(&game));
 }
 
+/// Not only the first hand: every card drawn while the route is unfinished is a tile, so a
+/// stair or a wonder, which floor one's open ground refuses, is never dealt into it.
+#[test]
+fn a_team_laying_its_route_only_ever_holds_tiles() {
+    let mut game = opened();
+    let mut driver = HexBotDriver::new();
+    let mut checked = 0;
+    for _ in 0..OPENING_TICKS / 60 {
+        play(&mut game, &mut driver, 60);
+        for (&team, hand) in &game.ascent().session().hands {
+            if game.rules().lays_opening_route(team) {
+                checked += 1;
+                assert!(
+                    hand.deck
+                        .hand
+                        .iter()
+                        .all(|card| matches!(card.kind, CardKind::Tile(_))),
+                    "team {} holds {:?} at tick {}",
+                    team.0,
+                    hand.deck.hand,
+                    game.rules().tick
+                );
+            }
+        }
+    }
+    assert!(checked > 0, "no team was laying a route");
+}
+
 #[test]
 fn an_openings_first_hand_is_all_tiles() {
     let game = opened();

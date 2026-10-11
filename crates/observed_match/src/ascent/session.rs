@@ -38,7 +38,8 @@ enum Scope {
 /// (the blueprints, `Scope::Blueprint`).
 /// Version 5: a match may open with floor one laid by the Architects while the bodies
 /// stand (`ascent::plan`), and a bot Architect lays that route.
-pub const ASCENT_INPUT_VERSION: u16 = 5;
+/// Version 6: while a team's opening route is unfinished, every card it draws is a tile.
+pub const ASCENT_INPUT_VERSION: u16 = 6;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;
@@ -367,6 +368,7 @@ impl AscentSession {
         mark("hand_refresh");
         self.run_bot_architects();
         mark("loyal_architects");
+        self.keep_opening_hands_tiled();
         for hand in self.hands.values_mut().chain(self.rogue_hands.values_mut()) {
             hand.cooldown = hand.cooldown.saturating_sub(1);
         }
@@ -612,6 +614,34 @@ impl AscentSession {
             && self.sim.sensors.len() < super::sim::MAX_SENSORS
         {
             self.sim.deck.offer_kind(super::sim::CardKind::Sensor);
+        }
+    }
+
+    /// While a team still has an opening's route to lay, every card it holds is a tile. A
+    /// stair or a wonder cannot be built on floor one's open ground, since both are refused
+    /// on open air, so the cards drawn after the opening's first hand sat dead in it (the
+    /// 2026-10-10 playtest). Drawn after every play, so a dead card is never seen.
+    fn keep_opening_hands_tiled(&mut self) {
+        if self.sim.opening_stair.is_none() {
+            return;
+        }
+        let holding: Vec<TeamId> = self
+            .hands
+            .iter()
+            .filter(|(_, hand)| {
+                hand.deck
+                    .hand
+                    .iter()
+                    .any(|card| !matches!(card.kind, super::sim::CardKind::Tile(_)))
+            })
+            .map(|(&team, _)| team)
+            .collect();
+        for team in holding {
+            if self.sim.lays_opening_route(team)
+                && let Some(hand) = self.hands.get_mut(&team)
+            {
+                hand.deck.deal_tiles();
+            }
         }
     }
 
