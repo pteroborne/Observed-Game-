@@ -184,6 +184,8 @@ pub(super) fn frame(
             .chain(desk.built.keys())
             .copied()
             .chain(observers.clone())
+            // An opening's stair, so its route is laid in view of where it goes.
+            .chain(rules.opening_stair)
             .filter(|cell| cell.level == desk.floor)
             .collect();
         if desk.whole_floor || ground.is_empty() {

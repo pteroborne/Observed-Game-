@@ -56,6 +56,9 @@ pub enum CommandRefusal {
     Unbuildable,
     /// A directive or sensor card is the Rogue's to play, not a team's.
     RogueOnly,
+    /// A door on a doorway of the room a floor's generator stands in: the generator is
+    /// contested, and nobody may shut the others out of it (2026-10-10).
+    GeneratorDoorway,
 }
 
 impl CommandRefusal {
@@ -79,6 +82,7 @@ impl CommandRefusal {
             Self::NoLocalAttachment => "the tile does not fit any selected boundary",
             Self::InvalidThreshold => "that face is not an open threshold",
             Self::DoorAlreadyPresent => "a deployable door already owns that threshold",
+            Self::GeneratorDoorway => "the generator room's doorways stay open to every team",
             Self::FixedStructure => "rooms and stairs are built whole and cannot be rewritten",
             Self::Unbuildable => "no authored tile has that shape",
             Self::RogueOnly => "only the Rogue directs the Guardians or installs sensors",

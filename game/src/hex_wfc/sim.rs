@@ -198,6 +198,14 @@ fn apply_facility_override(config: &mut HexMatchConfig) {
     config.wfc.min_room_distance = config.wfc.min_room_distance.min(2);
 }
 
+/// What else a launch reads: a spectator's bot, an evidence capture, and whether the match
+/// goes without an opening (`opening::WithoutOpening`).
+type LaunchContext<'w> = (
+    Option<Res<'w, crate::sim::state::SpectatorBot>>,
+    Option<Res<'w, super::HexWfcCapture>>,
+    Option<Res<'w, super::opening::WithoutOpening>>,
+);
+
 pub(super) fn setup_runtime(
     mut commands: Commands,
     mut seed: Option<ResMut<ActiveMatchSeed>>,
@@ -208,7 +216,7 @@ pub(super) fn setup_runtime(
     ),
     request: Option<Res<HexLaunchRequest>>,
     mut prepared_slot: Option<ResMut<PreparedHexLaunchSlot>>,
-    direct_driver: Option<Res<crate::sim::state::SpectatorBot>>,
+    (direct_driver, capture, without_opening): LaunchContext,
 ) {
     career.begin_match();
     let handed_off = prepared_slot
@@ -296,12 +304,19 @@ pub(super) fn setup_runtime(
     let play_setup = finalized_setup.as_ref().unwrap_or(&play_setup);
     // A LAN match plays the rules its launch names.
     let lan = networked.then(|| lan.client.as_ref().and_then(|client| client.launch));
+    // Every match opens with floor one laid by the Architects, but for a check that
+    // compares it with a bare step, or a capture staging something of its own.
+    let opening = without_opening.is_none()
+        && capture
+            .as_ref()
+            .is_none_or(|capture| capture.mode == super::HexWfcCaptureMode::Architect);
     let ascent = super::ascent::seat(
         &mut commands,
         &mut match_state,
         local_player,
         play_setup,
         lan,
+        opening,
     );
     let architect = ascent.is_some() && play_setup.seat == crate::play_setup::PlaySeat::Architect;
     let replay = super::ascent::begin_replay(

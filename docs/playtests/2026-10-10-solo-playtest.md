@@ -146,3 +146,66 @@ borrows four of their habits ([before](../evidence/architect_2026_10_10/desk-blu
 Guardian pieces now move with their Guardians. The marks were redrawn only when the set
 of visible Guardians or the Observers' cells changed, so one that walked on while still
 in sight of Observers standing still left its pyramid behind.
+
+## Pacing: "there wasn't enough time to place a meaningful tile"
+
+Will's third session, after step 4: the board was "much easier to read and navigate", and
+"it is definitely clear when placements can and can't happen". The problem left is
+pacing: Observers clear a floor faster than an Architect can make a meaningful decision.
+
+The match's pacing report agrees, and says why. The bot Observers climbed six floors in
+3.8 minutes (one in 26 seconds) while the Architect made two plays and sat ready for 4.2
+of 4.3 minutes. Will's human Observer match on 2026-10-09 took about 65 seconds a floor,
+so humans are slower but not enough. The generated building already has its way up:
+**the Architect is never on the team's critical path.** Turns would give more time to a
+decision that still does not matter, so they were set aside.
+
+Chosen with Will: test **Experiment A** before rebuilding floor generation. The stair is
+there from the start, so the Architects have something to build toward. It stands near
+the centre of the Backrooms, with each team starting in a corner. Higher floors may later
+take random stair locations (Experiment B). Also decided: a door may not be hung on a
+generator room's doorway, from inside or outside (`CommandRefusal::GeneratorDoorway`).
+Sabotage by the other team is a later idea.
+
+### 5. Experiment A: the opening
+
+- **Floor one, laid out** (`observed_match::ascent::plan`). The facility generates as
+  ever. Then floor one keeps one stair up, its rooms (the generator's among them) as
+  islands, and a pocket at each team's corner, opposite corners first. Everything else
+  is cleared to open ground, and the other stairs up go with their landings. The stair
+  kept is the fairest one (the furthest team is nearest it, then the most central) that
+  still leads to the summit once floor one is cleared. Floor one can be the hub joining
+  floor two's regions, so a central stair can land in a region with no way on. On seed 3
+  that rules out every central stair.
+- **Ninety seconds** (`OPENING_TICKS`). The bodies stand, looking about but nothing more.
+  Nobody's sight wards a cell, so the Architect can build up to the team's feet.
+  Building raises no floor pressure. Cooldowns run as ever. Each team's first hand is
+  all tiles.
+- **Bots lay the route** (`ascent::sim::opening`). A bot Architect finds how many tiles
+  each patch of open ground is from joining the stair's network (a rival's finished
+  route counts). It grows its team's walkable ground along that, and discards when
+  nothing in hand helps. Straight-line distance dead-ended at rooms and at its own dead
+  ends.
+- **What the players see** ([the desk](../evidence/architect_2026_10_10/opening-board.png)).
+  The desk's status reads `PLANNING 1:10 / READY`, and the side panel
+  `ROUTE: 20 TILES TO THE STAIR`. A green flag stands on the stair, and the
+  board frames the team's corner with the stair. A body sees a banner with the clock and
+  its route's progress. The banner stays while the route is still short after the
+  opening (`hex_wfc::opening`).
+- **Compatibility.** Ascent input version **5**, LAN protocol **19**. Local matches,
+  LAN clients and the dedicated server all open this way. Tests and fixtures build
+  without an opening, as do evidence captures other than the Architect's
+  (`opening::WithoutOpening`), so what they stage still happens from the first tick.
+
+Measured on four production seeds with two teams of two bots: at the opening's end the
+routes are 2 to 17 tiles short, and they open 1.7 to 4.6 minutes in. A route of 15 to 20
+tiles needs 75 to 100 seconds of plays at the five-second cooldown, so ninety seconds
+cannot finish one. Observers walk the start of a route while their Architect finishes
+it. Whether that wait feels like tension or like waiting is the playtest's question.
+
+The bot Architect's decision costs 10 to 16 ms on a two-team production match whenever
+it holds a stair card, with or without an opening: hundreds of legal stair placements to
+judge. Three cuts that change no choice took the worst from 30 ms: a stair's turns are
+skipped where nothing could enter its foot, ground no doorway opens onto is skipped
+before trying any card, and identical builds are judged once. It is still above the
+single-team 4.3 ms, and a separate problem.

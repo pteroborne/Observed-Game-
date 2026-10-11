@@ -96,14 +96,38 @@ pub(super) fn sync(
             Line::Heading => ("THE TEAM".to_owned(), Role::Muted),
             Line::Team if desk.rogue => ("ROGUE AI".to_owned(), Role::Guardian),
             Line::Team => (format!("TEAM {}", desk.team.0 + 1), Role::Muted),
-            Line::Phase => (
-                words::cooldown(hand.cooldown),
-                if hand.cooldown == 0 {
-                    Role::Valid
-                } else {
-                    Role::Muted
-                },
-            ),
+            // In the opening its clock leads (`hex_wfc::opening`).
+            Line::Phase => match ascent.opening().filter(|_| !desk.rogue) {
+                Some((_, left)) => (
+                    format!(
+                        "PLANNING  {}  /  {}",
+                        crate::hex_wfc::opening::clock(left),
+                        words::cooldown(hand.cooldown)
+                    ),
+                    Role::Selected,
+                ),
+                None => (
+                    words::cooldown(hand.cooldown),
+                    if hand.cooldown == 0 {
+                        Role::Valid
+                    } else {
+                        Role::Muted
+                    },
+                ),
+            },
+            // The route's progress while the opening lasts or the route is short; then the
+            // floor's pressure.
+            Line::Pressure
+                if !desk.rogue
+                    && let Some(line) = crate::hex_wfc::opening::route(
+                        rules
+                            .opening_gap(desk.team)
+                            .filter(|&gap| gap > 0 || rules.in_opening()),
+                    ) =>
+            {
+                let open = rules.opening_gap(desk.team) == Some(0);
+                (line, if open { Role::Valid } else { Role::Selected })
+            }
             Line::Floor => (
                 format!(
                     "{:02} / {:02}\n{}",

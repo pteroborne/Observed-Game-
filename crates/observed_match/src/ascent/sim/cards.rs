@@ -534,6 +534,24 @@ impl Deck {
         false
     }
 
+    /// Make every card in hand a tile, from the draw pile: an opening's first hand, which
+    /// has a route to lay and nothing else to do (`ascent::plan`). Each card given up goes
+    /// back where its tile came from, so the deck keeps every card.
+    pub(crate) fn deal_tiles(&mut self) {
+        for slot in 0..self.hand.len() {
+            if matches!(self.hand[slot].kind, CardKind::Tile(_)) {
+                continue;
+            }
+            if let Some(index) = self
+                .draw
+                .iter()
+                .rposition(|card| matches!(card.kind, CardKind::Tile(_)))
+            {
+                std::mem::swap(&mut self.hand[slot], &mut self.draw[index]);
+            }
+        }
+    }
+
     /// Whether the hand holds a tile of `district`.
     #[must_use]
     pub fn has_tile_for(&self, district: District) -> bool {

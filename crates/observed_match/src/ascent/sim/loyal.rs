@@ -45,11 +45,12 @@ impl ArchitectLab {
     /// The loyal Architect's intent for `team`, in that team's hand context.
     ///
     /// 1. Wait for the cooldown.
-    /// 2. Repair: play what mends mismatched doorways, before a floor starts retracting.
-    /// 3. Answer: build within reach of a route the team `asked` for, nearest the oldest
+    /// 2. On an opening's floor, lay the route to its stair (`opening`).
+    /// 3. Repair: play what mends mismatched doorways, before a floor starts retracting.
+    /// 4. Answer: build within reach of a route the team `asked` for, nearest the oldest
     ///    ask first, breaking nothing and losing none of the way up.
-    /// 4. Build up: play what shortens the team's way to the summit, breaking nothing.
-    /// 5. Otherwise hold the card.
+    /// 5. Build up: play what shortens the team's way to the summit, breaking nothing.
+    /// 6. Otherwise hold the card.
     #[must_use]
     pub fn loyal_intent(
         &self,
@@ -66,6 +67,12 @@ impl ArchitectLab {
             .filter(|o| o.team == team && o.state == ObserverState::Active)
             .map(|o| o.cell)
             .collect();
+        // An opening's floor: lay the route to its stair before anything else
+        // (`ascent::plan`).
+        let opening = self.toward_opening(&own);
+        if trace.test("lay the opening's route", opening.is_some()) {
+            return (opening, trace);
+        }
         // A team without a powered-floor cradle eventually loses its only
         // answer to minor Guardians. Install one on a known, reachable site
         // before spending this beat on optional route improvements.
@@ -138,8 +145,27 @@ impl ArchitectLab {
             })
         };
 
+        // Two cards of one shape, or a symmetric shape's turns, build the same cells: judge
+        // each build once. Candidates come in command order, so the one kept is the one
+        // the ties below would choose anyway.
+        let mut built = BTreeSet::new();
         let judged: Vec<Judged> = candidates
             .into_iter()
+            .filter(|(_, changes)| {
+                built.insert(
+                    changes
+                        .iter()
+                        .map(|change| {
+                            (
+                                change.coord,
+                                change.archetype,
+                                change.doors,
+                                change.low_doors,
+                            )
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            })
             .filter_map(|(command, changes)| {
                 let ArchitectCommand::Play {
                     target, rotation, ..
@@ -248,7 +274,24 @@ impl ArchitectLab {
                 _ => 6,
             };
             for &target in &near {
+                // A tile on unbuilt ground has to join a doorway that opens onto it; ground
+                // nothing opens onto takes none of the card's six turns.
+                if matches!(card.kind, CardKind::Tile(_)) && !self.joinable(target) {
+                    continue;
+                }
+                // An opening's floor is open ground laid by the opening's own play
+                // (`opening`): building out over it does nothing for a way up, and there is
+                // so much of it that judging it all costs a frame.
+                if self.opening_ground(target) {
+                    continue;
+                }
                 for rotation in 0..max_rotations {
+                    // A stair is entered off a walkway behind its foot: a heading with
+                    // nothing to enter from cannot be legal at any of its twenty shapes, and
+                    // asking the rules builds the whole climb before they say so.
+                    if card.kind == CardKind::Stair && !self.stair_has_entrance(target, rotation) {
+                        continue;
+                    }
                     let command = ArchitectCommand::Play {
                         card: card.id,
                         target,
@@ -278,6 +321,46 @@ impl ArchitectLab {
         }
         out.sort_by_key(|(command, _)| command_key(*command));
         out
+    }
+
+    /// Whether `cell` is unbuilt ground on an opening's floor (`ascent::plan`).
+    fn opening_ground(&self, cell: HexCoord) -> bool {
+        self.opening_stair
+            .is_some_and(|stair| stair.level == cell.level)
+            && self
+                .world
+                .placements
+                .get(&cell)
+                .is_some_and(|placement| !placement.space.built())
+    }
+
+    /// Whether a tile could join `cell`: it is built, or a built neighbour's doorway opens
+    /// onto it. The rules' own attachment test (`refusal_in_context`) asks the same of each
+    /// turn of each card; this asks it once of the cell.
+    fn joinable(&self, cell: HexCoord) -> bool {
+        let grid = self.world.config.grid();
+        self.world
+            .placements
+            .get(&cell)
+            .is_some_and(|here| here.space.built())
+            || HexFace::LATERAL.into_iter().any(|face| {
+                grid.neighbor(cell, face)
+                    .and_then(|next| self.world.placements.get(&next))
+                    .is_some_and(|next| next.space.built() && next.is_open(face.opposite()))
+            })
+    }
+
+    /// Whether a stair at `foot`, turned `rotation`, has a walkway to enter it from: the
+    /// rules' last test of a stair (`refusal_in_context`), cheap enough to ask first.
+    fn stair_has_entrance(&self, foot: HexCoord, rotation: u8) -> bool {
+        let (heading, ..) = observed_facility::hex_wfc::stair_shape(rotation);
+        let entrance = heading.opposite();
+        self.world
+            .config
+            .grid()
+            .neighbor(foot, entrance)
+            .and_then(|next| self.world.placements.get(&next))
+            .is_some_and(|next| next.space.built() && next.is_open(entrance.opposite()))
     }
 
     /// Mismatched doorways between `cell` and its neighbours: as it stands, and if it

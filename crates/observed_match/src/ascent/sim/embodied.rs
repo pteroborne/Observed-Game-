@@ -233,6 +233,20 @@ impl ArchitectLab {
             || self.economy.is_at_generator(cell)
     }
 
+    /// The cells of the room floor `level`'s generator stands in: the generator's own cell
+    /// where it stands in no room. Empty for a floor without one.
+    #[must_use]
+    pub fn generator_room(&self, level: u8) -> Vec<HexCoord> {
+        let Some(&generator) = self.economy.generators.get(&level) else {
+            return Vec::new();
+        };
+        self.world
+            .blueprints
+            .iter()
+            .find(|blueprint| blueprint.cells.contains(&generator))
+            .map_or_else(|| vec![generator], |blueprint| blueprint.cells.clone())
+    }
+
     /// Whether a stair or ramp links `cell` to the floor above or below it.
     #[must_use]
     pub fn linked_vertically(&self, cell: HexCoord) -> bool {

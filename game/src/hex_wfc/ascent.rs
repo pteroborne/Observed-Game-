@@ -40,6 +40,25 @@ pub(super) fn rules_for(
     local: PlayerId,
     human: Option<TeamId>,
 ) -> Option<AscentRules> {
+    rules_with(match_state, local, human, false)
+}
+
+/// [`rules_for`], opening with the Architects laying floor one's route while the bodies
+/// stand (`observed_match::ascent::plan`): how a match is played.
+pub(super) fn opening_rules_for(
+    match_state: &mut HexWfcMatch,
+    local: PlayerId,
+    human: Option<TeamId>,
+) -> Option<AscentRules> {
+    rules_with(match_state, local, human, true)
+}
+
+fn rules_with(
+    match_state: &mut HexWfcMatch,
+    local: PlayerId,
+    human: Option<TeamId>,
+    opening: bool,
+) -> Option<AscentRules> {
     let seats = observed_match::ascent::facility::architect_seats(match_state, human);
     let seed = match_state.seed;
     let driven: Vec<PlayerId> = match_state
@@ -48,7 +67,12 @@ pub(super) fn rules_for(
         .copied()
         .filter(|&player| human.is_some() || player != local)
         .collect();
-    let mut rules = AscentRules::new(match_state, seed, seats)
+    let rules = if opening {
+        AscentRules::with_opening(match_state, seed, seats)
+    } else {
+        AscentRules::new(match_state, seed, seats)
+    };
+    let mut rules = rules
         .inspect_err(|refusal| warn!("Architect Ascent could not start: {refusal:?}"))
         .ok()?;
     rules.voice(driven);
@@ -198,7 +222,8 @@ pub(super) fn begin_replay(
 /// The rules for a LAN match that plays Architect Ascent (`launch`): an Architect for
 /// every team, a human's where the launch names one at the desk and a bot's everywhere
 /// else, and nobody's requests voiced, since which bodies bots drive changes with who is
-/// connected. Built identically on the server and every client from the launch alone.
+/// connected. Built identically on the server and every client from the launch alone, and
+/// opening with floor one laid by the Architects as a local match does.
 pub(super) fn lan_rules(
     match_state: &mut HexWfcMatch,
     launch: &observed_net::lan::LanLaunch,
@@ -207,14 +232,15 @@ pub(super) fn lan_rules(
         launch.human_architect(team)
     });
     let seed = match_state.seed;
-    AscentRules::new(match_state, seed, seats)
+    AscentRules::with_opening(match_state, seed, seats)
         .inspect_err(|refusal| warn!("Architect Ascent could not start: {refusal:?}"))
         .ok()
 }
 
 /// Seat a fresh local match for `play_setup`: the Ascent rules when it asks for them, the
 /// local player at their team's Architect desk when that is their seat, and a way for a
-/// local body to ask its Architect for help when it is not. `None` for a race. A LAN
+/// local body to ask its Architect for help when it is not, opening with floor one laid by
+/// the Architects unless `opening` says not. `None` for a race. A LAN
 /// match (`lan`: `Some`, with its launch once there is one) takes the launch's rules
 /// instead, and the local player sits at the desk if the launch says so. Clears the last
 /// match's desk.
@@ -224,6 +250,7 @@ pub(super) fn seat(
     local: PlayerId,
     play_setup: &crate::play_setup::PlaySetupDraft,
     lan: Option<Option<observed_net::lan::LanLaunch>>,
+    opening: bool,
 ) -> Option<AscentRules> {
     commands.remove_resource::<ArchitectDesk>();
     commands.remove_resource::<super::ask::AskTheArchitect>();
@@ -239,7 +266,12 @@ pub(super) fn seat(
                 return None;
             }
             let human = (play_setup.seat == crate::play_setup::PlaySeat::Architect).then_some(team);
-            (rules_for(match_state, local, human)?, human)
+            let rules = if opening {
+                opening_rules_for(match_state, local, human)
+            } else {
+                rules_for(match_state, local, human)
+            };
+            (rules?, human)
         }
     };
     if human.is_some() {

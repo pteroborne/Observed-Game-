@@ -36,7 +36,9 @@ enum Scope {
 /// discard a card (`ArchitectCommand::Discard`).
 /// Version 4: a loyal Architect's plays are judged against the whole building
 /// (the blueprints, `Scope::Blueprint`).
-pub const ASCENT_INPUT_VERSION: u16 = 4;
+/// Version 5: a match may open with floor one laid by the Architects while the bodies
+/// stand (`ascent::plan`), and a bot Architect lays that route.
+pub const ASCENT_INPUT_VERSION: u16 = 5;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;
@@ -128,6 +130,8 @@ pub enum Refusal {
     MatchFinished,
     Architect(CommandRefusal),
     Observer(ObserverRefusal),
+    /// Floor one could not be laid out for an opening (`ascent::plan`).
+    Opening(crate::ascent::plan::OpeningError),
 }
 
 #[derive(Clone, Debug)]
@@ -633,7 +637,14 @@ impl AscentSession {
         for team in teams {
             self.acknowledge_as_bot(team);
             let asked = self.asked_routes(team);
-            let decided = self.in_team_context(team, Scope::Discovered, |sim| {
+            // An opening's route is laid across ground nobody has walked, so until it is
+            // open the bot reads the blueprints; then, as ever, what its team discovered.
+            let scope = if self.sim.lays_opening_route(team) {
+                Scope::Blueprint
+            } else {
+                Scope::Discovered
+            };
+            let decided = self.in_team_context(team, scope, |sim| {
                 let (command, trace) = sim.loyal_intent(team, &asked);
                 sim.traces.insert(format!("Architect {}", team.0), trace);
                 command.map(|command| sim.submit_for_faction(command, Some(team)))

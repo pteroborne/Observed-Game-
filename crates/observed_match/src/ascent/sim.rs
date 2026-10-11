@@ -30,6 +30,7 @@ pub use sensor::{MAX_SENSORS, SENSOR_RANGE};
 mod embodied;
 mod instability;
 mod loyal;
+mod opening;
 mod rogue;
 mod util;
 pub use embodied::{Embodiment, Place, linked_vertically};
@@ -258,6 +259,12 @@ pub struct ArchitectLab {
     pub outcome: MatchOutcome,
     /// The team that brought every loyal Observer to the summit, once one has.
     pub summit_team: Option<TeamId>,
+    /// The match's opening (`ascent::plan`): until this tick the bodies stand, nobody's
+    /// sight freezes a cell, and building wakes nothing, while the Architects lay floor
+    /// one's route. Zero in a match without one.
+    pub opening_until: u64,
+    /// Floor one's stair up, the goal an opening's routes are laid toward.
+    pub opening_stair: Option<HexCoord>,
     pub traces: BTreeMap<String, BehaviorTrace>,
     pub command_log: Vec<(u64, ArchitectCommand)>,
     pub economy: EconomyState,
@@ -377,6 +384,8 @@ impl ArchitectLab {
             darkness: StateHold::new(DARKNESS_BEATS),
             outcome: MatchOutcome::Running,
             summit_team: None,
+            opening_until: 0,
+            opening_stair: None,
             traces: BTreeMap::new(),
             command_log: Vec::new(),
             economy,
@@ -913,6 +922,12 @@ impl ArchitectLab {
                     .is_some_and(|tile| tile.archetype.span_mask() & (1 << face.index()) != 0)
                 {
                     return Some(CommandRefusal::InvalidThreshold);
+                }
+                // The generator is contested: no team may shut the others out of its room.
+                if self.generator_room(target.level).contains(&target)
+                    || self.generator_room(next.level).contains(&next)
+                {
+                    return Some(CommandRefusal::GeneratorDoorway);
                 }
                 // Two cells of one room share no doorway, only open floor: a first-person
                 // door there would be a panel standing in the middle of the room.
@@ -1625,7 +1640,18 @@ impl ArchitectLab {
         self.active_observers = active;
         self.lit_sightlines = lit;
         self.ward_what_would_redraw();
+        // In the opening nobody is moving and the floor is being laid: sight still maps,
+        // and wards nothing, so an Architect can build up to the team's feet.
+        if self.in_opening() {
+            self.observed.clear();
+        }
         self.update_team_knowledge();
+    }
+
+    /// Whether the match is still in its opening (`ascent::plan`).
+    #[must_use]
+    pub const fn in_opening(&self) -> bool {
+        self.tick < self.opening_until
     }
 
     /// Nobody is looking outward: Observers remain, and none of them lights the cell they

@@ -333,7 +333,7 @@ fn side_panel(root: &mut ChildSpawnerCommands) {
         ));
         panel.spawn((
             label(
-                "KEY\nCyan piece   Observer\nRed piece    Guardian\nRed eye      Rogue sensor\nBlue         plan, not walked\nGold stack   generator\nCyan plinth  station\nGreen flag   summit\nGreen ring   can build here\nRed ring     contradiction\nViolet ring  prison lobby\nChevron      stair or ramp",
+                "KEY\nCyan piece   Observer\nRed piece    Guardian\nRed eye      Rogue sensor\nBlue         plan, not walked\nGold stack   generator\nCyan plinth  station\nGreen flag   goal (stair, summit)\nGreen ring   can build here\nRed ring     contradiction\nViolet ring  prison lobby\nChevron      stair or ramp",
                 12.0,
                 Role::Muted,
             ),

@@ -681,6 +681,44 @@ impl HexWfcMatch {
         Ok(game)
     }
 
+    /// Stand team `team`'s bodies at `cell`, facing `toward`, before the first tick: where
+    /// a planned match starts each team, in a corner of its own (`ascent::plan`). What the
+    /// team had mapped from the shared spawn is forgotten and mapped again from here.
+    pub fn place_team(
+        &mut self,
+        team: TeamId,
+        cell: HexCoord,
+        toward: HexCoord,
+    ) -> Result<(), HexMatchError> {
+        let origin = Vec3::from_array(hex_origin(cell));
+        let delta = Vec3::from_array(hex_origin(toward)) - origin;
+        let yaw = delta.x.atan2(-delta.z);
+        let config = self.content.traversal_config();
+        let members: Vec<PlayerId> = self
+            .players
+            .values()
+            .filter(|player| player.team == team)
+            .map(|player| player.id)
+            .collect();
+        for (index, id) in members.into_iter().enumerate() {
+            let index = u8::try_from(index).unwrap_or(u8::MAX);
+            let position = clear_spawn_position(&self.physics, origin, &config, index)
+                .ok_or(HexMatchError::BlockedSpawn(id))?;
+            if let Some(player) = self.players.get_mut(&id) {
+                player.cell = cell;
+                player.position = position;
+                player.yaw = yaw;
+            }
+            self.bodies.insert(id, FpsBody::spawned(position, yaw));
+        }
+        self.map_knowledge
+            .insert(team, HexPlayerMapKnowledge::default());
+        self.observation = self.build_observation();
+        self.refresh_sight();
+        self.update_map_knowledge();
+        Ok(())
+    }
+
     /// The immutable authored/runtime input this match retains for relayout.
     /// Whether the controller is supported, for grounded movement feedback.
     #[must_use]

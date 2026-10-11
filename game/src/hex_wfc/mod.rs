@@ -28,6 +28,7 @@ mod modal_ui;
 mod net;
 mod objective_models;
 mod observer;
+pub(crate) mod opening;
 pub(crate) mod overlay;
 mod pacing;
 mod pad;
@@ -100,6 +101,7 @@ impl Plugin for HexWfcPlugin {
                     view::setup_view,
                     hud::setup,
                     hud::play::setup,
+                    opening::setup,
                     view::map::setup,
                     feedback::setup,
                     audio::setup,
@@ -215,7 +217,13 @@ impl Plugin for HexWfcPlugin {
                         sensors::sync,
                     )
                         .chain(),
-                    (hud::sync, hud::play::sync, kinetic::sync_reticle).chain(),
+                    (
+                        hud::sync,
+                        hud::play::sync,
+                        opening::sync,
+                        kinetic::sync_reticle,
+                    )
+                        .chain(),
                     view::map::sync,
                     feedback::sync,
                     feedback::animate,

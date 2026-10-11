@@ -880,6 +880,10 @@ impl ArchitectLab {
 
     /// Add disturbance to a floor level and resolve any resulting waves.
     pub fn add_disturbance(&mut self, level: u8, amount: u32) -> Vec<GuardianId> {
+        // Laying the opening's route is the plan, not a disturbance (`ascent::plan`).
+        if self.in_opening() {
+            return Vec::new();
+        }
         self.economy.add_disturbance(level, amount);
         self.resolve_disturbance_waves(level)
     }

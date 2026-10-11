@@ -5158,6 +5158,9 @@ mod hex_wfc_gates {
             .insert_resource(flow::ActiveMatchSeed(flow::MATCH_SEED));
         app.world_mut()
             .insert_resource(SpectatorBot::for_seed(flow::MATCH_SEED));
+        // A bare physical step is what the app is compared with: no opening holding bodies.
+        app.world_mut()
+            .init_resource::<crate::hex_wfc::opening::WithoutOpening>();
         go(&mut app, GameState::HexWfc);
 
         // Fork the authoritative state right after setup; step the fork headlessly and

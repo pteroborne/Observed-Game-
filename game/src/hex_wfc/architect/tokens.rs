@@ -6,7 +6,8 @@
 //! carry a token rather than a print on the tile. Here the Observers and the Guardians the
 //! team can see stand on discs in their colours; a floor's generator is a stacked gold
 //! token with a bolt standing up while the floor has power; a station is a cyan plinth,
-//! grey while its floor is dark; and the summit flies a green flag.
+//! grey while its floor is dark; and the summit flies a green flag, as does floor one's
+//! stair in a match with an opening, the goal its route is laid toward.
 //!
 //! Only where they are: the marks drawn from them are `board::draw_marks`'s, rebuilt with
 //! the rest of the floor's marks.
@@ -138,13 +139,17 @@ pub(super) fn tokens(
         ));
     }
 
-    // The summit: a green flag, the climb's goal, tall enough to find across the floor.
+    // The summit, and an opening's stair (`observed_match::ascent::plan`): a green flag,
+    // the goal, tall enough to find across the floor.
     let summit = rules.world.config.exit();
-    if known(&summit) {
+    for goal in std::iter::once(summit).chain(rules.opening_stair) {
+        if !known(&goal) {
+            continue;
+        }
         let pole = Vec3::new(-1.6, 0.0, 0.0);
         out.push(block(
             &on_deck,
-            summit,
+            goal,
             Vec3::new(0.5, 16.0, 0.5),
             0.0,
             pole,
@@ -152,7 +157,7 @@ pub(super) fn tokens(
         ));
         out.push(block(
             &on_deck,
-            summit,
+            goal,
             Vec3::new(4.0, 2.8, 0.4),
             13.2,
             pole + Vec3::new(2.2, 0.0, 0.0),

@@ -48,7 +48,9 @@ use crate::protocol::WireIntent;
 /// Version 16 carries frozen cosmetic looks and enforces canonical Ascent rosters.
 /// Version 17 separates Architect connections and authoritative desk commands from bodies.
 /// Version 18 adds the Architect's discard to the seat commands (2026-10-10).
-pub const LAN_PROTOCOL_VERSION: u16 = 18;
+/// Version 19: an Ascent match opens with floor one laid by the Architects
+/// (`observed_match::ascent::plan`), so the same launch makes a different match.
+pub const LAN_PROTOCOL_VERSION: u16 = 19;
 pub const DEFAULT_LAN_PORT: u16 = 47_624;
 pub const MAX_DATAGRAM: usize = 1_200;
 pub const INPUT_LEAD_TICKS: u64 = 3;

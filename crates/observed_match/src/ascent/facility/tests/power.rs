@@ -435,10 +435,8 @@ fn bot_body_walks_to_a_powered_station_and_waits_until_full() {
     assert_eq!(game.rules().economy.charge(observer), MAX_CHARGE);
 }
 
-/// No building card rewrites a generator's room. A Door is not a rewrite - it adds a
-/// threshold its team operates and leaves the room as it is - and could be hung on a
-/// discovered generator's doorway before the blueprints too: this passed for it only
-/// because at tick 0 nothing was discovered (2026-10-10).
+/// No card touches a generator's room: no building card rewrites it, and no door may be
+/// hung on its doorways (2026-10-10).
 #[test]
 fn no_card_rewrites_a_generator() {
     let game = game(7);
@@ -449,10 +447,7 @@ fn no_card_rewrites_a_generator() {
         .filter(|fixture| fixture.kind == FixtureKind::Generator)
     {
         let hand = &game.session().hands[&TEAM].deck.hand;
-        for card in hand
-            .iter()
-            .filter(|card| card.kind != crate::ascent::sim::CardKind::Door)
-        {
+        for card in hand {
             for rotation in 0..6 {
                 let command = ArchitectCommand::Play {
                     card: card.id,
@@ -468,6 +463,53 @@ fn no_card_rewrites_a_generator() {
             }
         }
     }
+}
+
+/// The generator is contested, so nobody may shut the other teams out of its room: a door
+/// is refused on every doorway of it, hung from inside or from outside (2026-10-10).
+#[test]
+fn no_door_is_hung_on_a_generator_rooms_doorway() {
+    let mut game = game(7);
+    let door = game
+        .ascent
+        .stage_card(ARCHITECT, CardKind::Door)
+        .expect("the deck holds a door");
+    let rules = game.rules();
+    let grid = rules.world.config.grid();
+    let mut doorways = 0;
+    for level in rules.economy.generators.keys().copied().collect::<Vec<_>>() {
+        let room = rules.generator_room(level);
+        for &cell in &room {
+            let here = rules.world.placements[&cell];
+            for face in observed_hex::HexFace::LATERAL {
+                let Some(outside) = grid
+                    .neighbor(cell, face)
+                    .filter(|next| !room.contains(next))
+                else {
+                    continue;
+                };
+                if !here.is_open(face) || !rules.world.placements[&outside].is_open(face.opposite())
+                {
+                    continue;
+                }
+                doorways += 1;
+                for (target, facing) in [(cell, face), (outside, face.opposite())] {
+                    let command = ArchitectCommand::Play {
+                        card: door,
+                        target,
+                        rotation: facing.index() as u8,
+                    };
+                    assert_eq!(
+                        game.session()
+                            .architect_refusal_when_ready(ARCHITECT, command),
+                        Some(Refusal::Architect(CommandRefusal::GeneratorDoorway)),
+                        "a door at {target:?} facing {facing:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(doorways > 0, "no generator room has a doorway to test");
 }
 
 /// A bot Architect deals its team a station: with none on the floor its Observers stand on,

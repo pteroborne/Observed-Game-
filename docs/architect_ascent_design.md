@@ -23,6 +23,13 @@ Each loyal team has one dedicated, non-embodied **Architect** and one-to-three
 first-person **Observers**. The facility, its Guardians, and its mutable topology
 are shared by every team. All loyal Observers begin on floor one.
 
+*Experiment, 2026-10-10:* a match opens with floor one laid by the Architects. Each team
+starts in a corner of its own, floor one keeps its rooms and one stair up as a goal, and
+the rest is open ground. For ninety seconds the bodies stand while the Architects build
+the route (`observed_match::ascent::plan`). It puts the Architect on the team's critical
+path, which the generated building never did. It is an experiment, not yet canon
+(docs/playtests/2026-10-10-solo-playtest.md, "Pacing").
+
 The first team to bring every one of its remaining loyal Observers to the summit
 objective wins. At least one loyal Observer must finish. A player corrupted by the
 void leaves the team's summit quorum; a team with no loyal Observers is eliminated

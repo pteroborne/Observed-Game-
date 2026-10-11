@@ -197,6 +197,41 @@ impl AscentRules {
         Ok(rules)
     }
 
+    /// [`Self::new`], with an opening (`ascent::plan`): floor one laid out for the
+    /// Architects to build, each team in a corner of its own, and the bodies standing for
+    /// [`OPENING_TICKS`](super::plan::OPENING_TICKS) while the routes are laid.
+    pub fn with_opening(
+        physical: &mut HexWfcMatch,
+        seed: u64,
+        seats: BTreeMap<PlayerId, Seat>,
+    ) -> Result<Self, Refusal> {
+        if physical.tick != 0 {
+            return Err(Refusal::Tick);
+        }
+        let floor = super::plan::prepare(physical).map_err(Refusal::Opening)?;
+        let mut rules = Self::new(physical, seed, seats)?;
+        // A route to lay and nothing else to do: every team's first hand is tiles.
+        for hand in rules.session.hands.values_mut() {
+            hand.deck.deal_tiles();
+        }
+        let sim = &mut rules.session.sim;
+        sim.opening_until = super::plan::OPENING_TICKS;
+        sim.opening_stair = Some(floor.stair);
+        // The first observation was made before the opening began: make it again, warding
+        // nothing.
+        sim.refresh_observation();
+        Ok(rules)
+    }
+
+    /// Floor one's stair up, while the match is in its opening.
+    #[must_use]
+    pub fn opening(&self) -> Option<(HexCoord, u64)> {
+        let sim = &self.session.sim;
+        sim.opening_stair
+            .filter(|_| sim.in_opening())
+            .map(|stair| (stair, sim.opening_until - sim.tick))
+    }
+
     /// Advance `physical` and the rules one fixed tick together: `bodies` moves the
     /// Observers, `seats` carries every Architect's and Rogue's command. Returns the
     /// commands the rules refused.
@@ -218,6 +253,14 @@ impl AscentRules {
         if self.session.sim.outcome != MatchOutcome::Running {
             return Err(Refusal::MatchFinished);
         }
+        // In the opening the bodies stand: they may look about, and nothing more.
+        let held;
+        let bodies = if self.session.sim.in_opening() {
+            held = hold(bodies);
+            &held
+        } else {
+            bodies
+        };
         // The bodies move under the power the rules hold now: a dark floor's plates are
         // inert (`power`).
         self.hand_over_power(physical);
@@ -453,6 +496,16 @@ impl AscentMatch {
         Ok(Self { physical, ascent })
     }
 
+    /// See [`AscentRules::with_opening`].
+    pub fn with_opening(
+        mut physical: HexWfcMatch,
+        seed: u64,
+        seats: BTreeMap<PlayerId, Seat>,
+    ) -> Result<Self, Refusal> {
+        let ascent = AscentRules::with_opening(&mut physical, seed, seats)?;
+        Ok(Self { physical, ascent })
+    }
+
     /// See [`AscentRules::step`].
     pub fn step(
         &mut self,
@@ -496,6 +549,21 @@ impl AscentMatch {
     pub fn voice(&mut self, players: impl IntoIterator<Item = PlayerId>) {
         self.ascent.voice(players);
     }
+}
+
+/// `bodies`, each only looking about: what an opening lets a body do (`ascent::plan`).
+fn hold(bodies: &HexInputFrame) -> HexInputFrame {
+    let mut held = bodies.clone();
+    for command in held.commands.values_mut() {
+        *command = crate::hex_wfc::HexPlayerCommand {
+            intent: player_input::PlayerIntent {
+                look: command.intent.look,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+    }
+    held
 }
 
 #[cfg(test)]

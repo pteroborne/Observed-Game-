@@ -645,7 +645,9 @@ impl AuthoritativeServer {
         self.ascent = if self.config.ascent {
             let seats = observed_match::ascent::facility::architect_seats_where(&game, at_desk);
             Some(
-                AscentRules::new(&mut game, selected_seed, seats)
+                // Opening with floor one laid by the Architects, as every client builds it
+                // from the launch (`observed_match::ascent::plan`).
+                AscentRules::with_opening(&mut game, selected_seed, seats)
                     .map_err(|refusal| format!("Architect Ascent could not start: {refusal:?}"))?,
             )
         } else {
@@ -1374,8 +1376,8 @@ mod tests {
             .expect("the launch reconstructs");
         let seats = observed_match::ascent::facility::architect_seats(&replica, None);
         let seed = replica.seed;
-        let mut rules =
-            ascent.then(|| AscentRules::new(&mut replica, seed, seats).expect("the same rules"));
+        let mut rules = ascent
+            .then(|| AscentRules::with_opening(&mut replica, seed, seats).expect("the same rules"));
         client
             .mark_launch_ready(launch.match_number)
             .expect("prepared client announces readiness");
