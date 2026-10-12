@@ -19,11 +19,13 @@
   --red: #ff5a4a;        /* refused */
   --violet: #ad91e6;     /* the rival */
   --gold: #ffd985;       /* the generator */
+  --paper: #d9d2bf;      /* the archive */
   --display: "Saira Semi Condensed", "Arial Narrow", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   color-scheme: dark;
 }
 html, body { height: 100%; }
+[hidden] { display: none !important; }
 body { background: var(--bg); color: var(--text); font: 13px/1.5 var(--mono); }
 .app { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; padding-block: 14px; padding-inline: 16px; max-width: 1500px; margin: 0 auto; }
 @media (max-width: 900px) { .app { grid-template-columns: minmax(0, 1fr); } }
@@ -79,7 +81,7 @@ th { color: var(--muted); font-weight: 500; }
 <div class="app">
   <header>
     <h1>Architect Opening Lab</h1>
-    <p>Floor one of Architect Ascent, as a board: lay a route of tiles from your corner to the stair before and while your Observers walk it. Every rule below is a knob.</p>
+    <p>Floor one of Architect Ascent, as a board: lay a route of tiles from your corner to the stair before and while your Observers walk it. Rooms on the way make your Architect stronger once your Observers reach them; a Guardian walks whatever is built. Every rule below is a knob.</p>
   </header>
 
   <div class="board-wrap">
@@ -92,7 +94,10 @@ th { color: var(--muted); font-weight: 500; }
       <span><i style="background:var(--violet)"></i>rival tiles</span>
       <span><i style="background:var(--cyan)"></i>your Observers</span>
       <span><i style="background:var(--green)"></i>stair (goal), legal cell</span>
-      <span><i style="background:var(--gold)"></i>generator room</span>
+      <span><i style="background:var(--gold)"></i>generator: faster cooldown</span>
+      <span><i style="background:var(--cyan)"></i>station: bigger hand</span>
+      <span><i style="background:var(--paper)"></i>archive: free discards</span>
+      <span><i style="background:var(--red)"></i>Guardian, and its lair (red rim)</span>
       <span>Keys: 1-5 card, Q/E or wheel turn, click place, X discard, Space pause, R new run</span>
     </div>
     <details class="rules" id="rules" open>
@@ -108,7 +113,9 @@ th { color: var(--muted); font-weight: 500; }
       <div class="row"><span>Your seat</span><span class="v" id="seat">READY</span></div>
       <div class="meter"><i id="seatMeter"></i></div>
       <div class="row"><span class="you">Your route</span><span class="v" id="gapYou">-</span></div>
-      <div class="row"><span class="rival">Rival route</span><span class="v" id="gapRival">-</span></div>
+      <div class="row"><span class="rival">Rival routes</span><span class="v" id="gapRival">-</span></div>
+      <div class="row"><span>Your rewards</span><span class="v" id="rewards">-</span></div>
+      <div class="row" id="objectiveRow" hidden><span>Secret objective</span><span class="v" id="objective">-</span></div>
     </section>
     <section class="panel" aria-label="Hand">
       <div class="row"><span class="label" id="handLabel">Your hand</span><span class="hint" id="rotLabel">turn 1 / 6</span></div>
@@ -132,8 +139,8 @@ th { color: var(--muted); font-weight: 500; }
     </section>
     <section class="panel" aria-label="Runs log">
       <div class="row"><span class="label">Runs</span><span class="actions"><button class="act" id="copyLog" type="button">Copy</button><button class="act" id="clearLog" type="button">Clear</button></span></div>
-      <div class="log-wrap"><table id="log"><thead><tr><th>#</th><th>Variant</th><th>Route</th><th>Up</th><th>Wait</th><th>Plays</th><th>Rival up</th></tr></thead><tbody></tbody></table></div>
-      <div class="hint">Route: when your route reached the stair. Up: your first Observer at the stair. Wait: Observer-seconds spent stopped at the end of an unfinished route.</div>
+      <div class="log-wrap"><table id="log"><thead><tr><th>#</th><th>Variant</th><th>Route</th><th>Up</th><th>Score</th><th>Caught</th><th>Wait</th><th>Plays</th><th>Rival up</th></tr></thead><tbody></tbody></table></div>
+      <div class="hint">Route: when your route reached the stair. Up: your first Observer at the stair. Score: Up less your objective's bonus, lower is better. Caught: Observers the Guardian sent back to their corner. Wait: Observer-seconds stopped at the end of an unfinished route.</div>
     </section>
   </aside>
 </div>
@@ -142,6 +149,12 @@ th { color: var(--muted); font-weight: 500; }
 "use strict";
 // ---------- Rules: every knob, its default, and the presets ----------
 const KNOBS = [
+  { id: "shape", label: "Floor shape", type: "select", options: [["hexagon", "Hexagon: equal corners"], ["parallelogram", "Parallelogram: the game's lattice"]], def: "hexagon" },
+  { id: "radius", label: "Hexagon radius (cells)", type: "range", min: 4, max: 11, step: 1, def: 7 },
+  { id: "cols", label: "Parallelogram columns", type: "range", min: 8, max: 24, step: 1, def: 16 },
+  { id: "rows", label: "Parallelogram rows", type: "range", min: 6, max: 17, step: 1, def: 11 },
+  { id: "teams", label: "Teams (hexagon)", type: "select", options: [["2", "Two, opposite corners"], ["3", "Three, alternate corners"]], def: "2" },
+  { id: "rival", label: "Rival teams with bot Architects", type: "check", def: true },
   { id: "mode", label: "Placement", type: "select", options: [["realtime", "Real time, cooldown"], ["turns", "Turns, use it or lose it"]], def: "realtime" },
   { id: "cooldown", label: "Cooldown after a play (s)", type: "range", min: 1, max: 10, step: 0.5, def: 5 },
   { id: "turnTime", label: "Turn length (s)", type: "range", min: 5, max: 45, step: 1, def: 30 },
@@ -149,10 +162,16 @@ const KNOBS = [
   { id: "start", label: "Observers start", type: "select", options: [["timer", "When the opening ends"], ["route", "When their route opens"], ["either", "Whichever comes first"]], def: "timer" },
   { id: "walk", label: "Observer pace (cells/s)", type: "range", min: 0.1, max: 1.5, step: 0.05, def: 0.5 },
   { id: "observers", label: "Observers per team", type: "range", min: 1, max: 3, step: 1, def: 2 },
-  { id: "cols", label: "Floor columns", type: "range", min: 8, max: 24, step: 1, def: 16 },
-  { id: "rows", label: "Floor rows", type: "range", min: 6, max: 17, step: 1, def: 11 },
-  { id: "stairAt", label: "Stair", type: "select", options: [["centre", "Centre"], ["random", "Random"]], def: "centre" },
-  { id: "rooms", label: "Rooms on the floor", type: "range", min: 0, max: 8, step: 1, def: 4 },
+  { id: "rewardRooms", label: "Reward rooms per team", type: "range", min: 0, max: 3, step: 1, def: 3 },
+  { id: "plainRooms", label: "Plain rooms per team", type: "range", min: 0, max: 3, step: 1, def: 1 },
+  { id: "rewards", label: "Rooms empower the Architect once reached", type: "check", def: true },
+  { id: "contested", label: "The first team to reach a room claims it", type: "check", def: true },
+  { id: "genBoost", label: "Generator: cooldown cut", type: "range", min: 0, max: 0.8, step: 0.05, def: 0.4 },
+  { id: "dark", label: "Dark floor: half pace until your team reaches a generator", type: "check", def: false },
+  { id: "objectives", label: "Secret objective: one kind of room", type: "check", def: false },
+  { id: "bonus", label: "Objective worth (s)", type: "range", min: 0, max: 60, step: 5, def: 20 },
+  { id: "guardians", label: "Guardian lairs per team (sealed until built into)", type: "range", min: 0, max: 2, step: 1, def: 1 },
+  { id: "guardianPace", label: "Guardian pace (cells/s)", type: "range", min: 0.1, max: 1, step: 0.05, def: 0.35 },
   { id: "handMode", label: "Cards", type: "select", options: [["hand", "Private hand"], ["market", "Shared face-up market"]], def: "hand" },
   { id: "handSize", label: "Hand / market size", type: "range", min: 3, max: 7, step: 1, def: 5 },
   { id: "corridor", label: "Corridors in deck", type: "range", min: 0, max: 12, step: 1, def: 6 },
@@ -162,32 +181,34 @@ const KNOBS = [
   { id: "dead", label: "Unplayable cards (stairs, wonders)", type: "range", min: 0, max: 12, step: 1, def: 8 },
   { id: "replace", label: "You may replace your own tiles (unwatched)", type: "check", def: true },
   { id: "tilesOnly", label: "An unfinished route draws only tiles", type: "check", def: true },
-  { id: "strict", label: "Every doorway must match its neighbour", type: "check", def: true },
+  { id: "strict", label: "Every doorway must match its neighbour (off: mismatches allowed, as the game's contradictions are)", type: "check", def: false },
   { id: "freeze", label: "Observers freeze", type: "select", options: [["near", "Their cell and its neighbours"], ["own", "Only the cell they stand on"], ["off", "Nothing"]], def: "near" },
   { id: "hangBack", label: "Waiting Observers stand a cell back from the route's end", type: "check", def: true },
-  { id: "dark", label: "Dark floor: half pace until a teammate reaches the generator", type: "check", def: false },
-  { id: "rival", label: "Rival team with a bot Architect", type: "check", def: true },
   { id: "botThink", label: "Bot thinking time (s)", type: "range", min: 0, max: 10, step: 0.5, def: 2 },
+  { id: "botDetour", label: "Bots detour up to (tiles) for a room", type: "range", min: 0, max: 8, step: 1, def: 3 },
   { id: "seed", label: "Layout seed", type: "number", def: 7 },
 ];
 const PRESETS = {
-  "Experiment A": {},
+  "Rooms and a Guardian": {},
+  "Plain race": { rewardRooms: 0, plainRooms: 2, guardians: 0, rewards: false },
+  "Three teams": { teams: "3", radius: 8 },
+  "Secret objectives": { objectives: true },
+  "Dark floor": { dark: true },
   "Turns 30 s": { mode: "turns", turnTime: 30 },
   "Market draft": { handMode: "market" },
-  "Wait for route": { start: "route" },
-  "Big floor": { cols: 24, rows: 17 },
-  "Detour pays": { dark: true, rooms: 5 },
+  "Game lattice": { shape: "parallelogram", rewardRooms: 0, plainRooms: 2, guardians: 0, rewards: false },
 };
 const defaults = () => Object.fromEntries(KNOBS.map(k => [k.id, k.def]));
 const store = {
   get(key, fallback) { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
   set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage refused: the run still plays */ } },
 };
-let cfg = Object.assign(defaults(), store.get("opening-lab-cfg", {}));
+const CFG_KEY = "opening-lab-cfg-2";
+let cfg = Object.assign(defaults(), store.get(CFG_KEY, {}));
 // A knob that changed kind since it was saved takes its default.
 KNOBS.forEach(k => { if (k.type === "select" && !k.options.some(([v]) => v === cfg[k.id])) cfg[k.id] = k.def; });
 
-// ---------- Hex geometry: pointy-top, axial, a parallelogram like the game's lattice ----------
+// ---------- Hex geometry: pointy-top, axial ----------
 const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]; // E NE NW W SW SE
 const opp = f => (f + 3) % 6;
 const turn = (mask, r) => ((mask << r) | (mask >> (6 - r))) & 63;
@@ -199,125 +220,174 @@ const SHAPES = {
   junction: { name: "Junction", mask: 0b010101 },
   hall: { name: "Hall", mask: 0b011011 },
 };
+const REWARDS = {
+  generator: { name: "generator", short: "GEN", color: "--gold", says: "faster cooldown" },
+  station: { name: "station", short: "STA", color: "--cyan", says: "bigger hand" },
+  archive: { name: "archive", short: "ARC", color: "--paper", says: "free discards" },
+};
+const REWARD_ORDER = ["generator", "station", "archive"];
 function mulberry(seed) {
   let a = seed >>> 0;
   return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const lateral = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.q + a.r - b.q - b.r) + Math.abs(a.r - b.r)) / 2;
+// Turning the board a sixth clockwise: a cell, and a face.
+const spin = ([q, r]) => [-r, q + r];
+const spinFace = f => (f + 5) % 6;
 
 // ---------- The run ----------
 let S;
-function inBounds(q, r) { return q >= 0 && r >= 0 && q < S.cols && r < S.rows; }
 function cell(q, r) { return S.cells.get(key(q, r)); }
-function neighbor(c, f) { const q = c.q + DIRS[f][0], r = c.r + DIRS[f][1]; return inBounds(q, r) ? cell(q, r) : null; }
+function neighbor(c, f) { return cell(c.q + DIRS[f][0], c.r + DIRS[f][1]) || null; }
 const built = c => c && c.type !== "ground";
 function linked(a, f) { const b = neighbor(a, f); return b && built(a) && built(b) && has(a.doors, f) && has(b.doors, opp(f)) ? b : null; }
 
+// The floor's symmetry: one map per team, carrying team 0's sector onto theirs.
+function symmetries(teams) {
+  if (cfg.shape === "parallelogram") {
+    const id = { cell: c => c, face: f => f };
+    const half = { cell: ([q, r]) => [S.cols - 1 - q, S.rows - 1 - r], face: f => (f + 3) % 6 };
+    return teams === 1 ? [id] : [id, half];
+  }
+  const step = 6 / teams;
+  return Array.from({ length: teams }, (_, k) => ({
+    cell: c => { let x = c; for (let i = 0; i < k * step; i++) x = spin(x); return x; },
+    face: f => { let x = f; for (let i = 0; i < k * step; i++) x = spinFace(x); return x; },
+  }));
+}
+
 function newRun() {
   const rng = mulberry(Number(cfg.seed) || 1);
-  S = { cols: cfg.cols, rows: cfg.rows, cells: new Map(), time: 0, phase: "opening", paused: false, done: false,
-        selected: 0, rot: 0, hover: null, version: 0, rng: mulberry((Number(cfg.seed) || 1) * 977 + 13),
-        teams: [], market: [], turn: { team: 0, left: cfg.turnTime }, wait: [0, 0] };
-  for (let q = 0; q < S.cols; q++) for (let r = 0; r < S.rows; r++) S.cells.set(key(q, r), { q, r, type: "ground", doors: 0, owner: null });
-  // The stair: its foot, entered by one doorway.
-  const centre = { q: Math.floor(S.cols / 2 - S.rows / 4), r: Math.floor(S.rows / 2) };
-  const stairAt = cfg.stairAt === "centre" ? centre : { q: 2 + Math.floor(rng() * (S.cols - 4)), r: 2 + Math.floor(rng() * (S.rows - 4)) };
-  const stair = cell(Math.max(1, Math.min(S.cols - 2, stairAt.q)), Math.max(1, Math.min(S.rows - 2, stairAt.r)));
+  const hex = cfg.shape === "hexagon";
+  const teams = cfg.rival ? (hex ? Number(cfg.teams) : 2) : 1;
+  S = { cells: new Map(), time: 0, phase: "opening", paused: false, done: false, selected: 0, rot: 0, hover: null,
+        version: 0, rng: mulberry((Number(cfg.seed) || 1) * 977 + 13), teams: [], market: [], guardians: [], rooms: [],
+        turn: { team: 0, left: cfg.turnTime }, distCache: new Map(), cols: cfg.cols, rows: cfg.rows };
+  if (hex) {
+    const R = cfg.radius;
+    for (let q = -R; q <= R; q++) for (let r = -R; r <= R; r++) if (Math.abs(q + r) <= R) S.cells.set(key(q, r), { q, r, type: "ground", doors: 0, owner: null });
+  } else {
+    for (let q = 0; q < S.cols; q++) for (let r = 0; r < S.rows; r++) S.cells.set(key(q, r), { q, r, type: "ground", doors: 0, owner: null });
+  }
+  const sym = symmetries(teams);
+  S.sym = sym;
+  // The stair, in the centre, with a doorway turned toward each team.
+  const mid = hex ? [0, 0] : [Math.floor(S.cols / 2 - S.rows / 4), Math.floor(S.rows / 2)];
+  const stair = cell(...mid);
   const entrance = Math.floor(rng() * 6);
-  Object.assign(stair, { type: "stair", doors: 1 << entrance });
+  stair.type = "stair";
+  sym.forEach(m => { stair.doors |= 1 << m.face(entrance); });
   S.stair = stair;
-  // Two corners, opposite: each team's pocket opens by one doorway, the one facing the
-  // stair. Two doorways onto neighbouring cells at a corner leave a cell only a loop fits.
-  const corners = [cell(0, 0), cell(S.cols - 1, S.rows - 1)];
+  // Each team's corner, opening toward the centre by one doorway.
+  const corners = hex
+    ? sym.map(m => { const [q, r] = m.cell([DIRS[0][0] * cfg.radius, DIRS[0][1] * cfg.radius]); return cell(q, r); })
+    : [cell(0, 0), cell(S.cols - 1, S.rows - 1)].slice(0, teams);
   corners.forEach((c, team) => {
     let best = null;
     for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && (best === null || lateral(n, stair) < lateral(neighbor(c, best), stair))) best = f; }
     Object.assign(c, { type: "start", doors: 1 << best, owner: team });
   });
-  // Rooms: islands of one to three cells, two doorways out each. The first holds the generator.
-  const taken = () => [...S.cells.values()].filter(built);
-  for (let i = 0, tries = 0; i < cfg.rooms && tries < 400; tries++) {
-    const q = 1 + Math.floor(rng() * (S.cols - 2)), r = 1 + Math.floor(rng() * (S.rows - 2));
-    const seed = cell(q, r);
-    if (taken().some(c => lateral(c, seed) < 3)) continue;
-    const group = [seed];
-    const size = 1 + Math.floor(rng() * 3);
-    while (group.length < size) {
-      const from = group[Math.floor(rng() * group.length)], f = Math.floor(rng() * 6), n = neighbor(from, f);
-      if (n && !built(n) && !group.includes(n) && !taken().some(c => lateral(c, n) < 2)) group.push(n); else if (rng() < 0.2) break;
+  // Rooms: placed in team 0's sector and carried onto every other's, so each team faces the
+  // same floor. Rewards first, in a fixed order, then plain rooms.
+  const kinds = REWARD_ORDER.slice(0, cfg.rewardRooms).concat(Array(cfg.guardians).fill("lair"), Array(cfg.plainRooms).fill("room"));
+  kinds.forEach((kind, k) => {
+    for (let tries = 0; tries < 300; tries++) {
+      const pick = [...S.cells.values()][Math.floor(rng() * S.cells.size)];
+      const size = 1 + Math.floor(rng() * 2);
+      const shape = [[pick.q, pick.r]];
+      if (size > 1) { const f = Math.floor(rng() * 6); shape.push([pick.q + DIRS[f][0], pick.r + DIRS[f][1]]); }
+      const outs = [];
+      shape.forEach(([q, r]) => { for (let f = 0; f < 6; f++) outs.push([q, r, f]); });
+      const doorA = outs[Math.floor(rng() * outs.length)], doorB = outs[Math.floor(rng() * outs.length)];
+      const copies = sym.map(m => shape.map(c => m.cell(c)));
+      const all = copies.flat();
+      const ok = all.every(([q, r]) => { const c = cell(q, r); return c && !built(c) && [...S.cells.values()].filter(built).every(b => lateral(b, c) >= 2) && lateral(c, stair) >= 2; })
+        && new Set(all.map(([q, r]) => key(q, r))).size === all.length
+        && copies.every((a, i) => copies.every((b, j) => i === j || a.every(x => b.every(y => lateral({ q: x[0], r: x[1] }, { q: y[0], r: y[1] }) >= 3))));
+      if (!ok) continue;
+      copies.forEach((group, team) => {
+        const m = sym[team], id = S.rooms.length;
+        const cells = group.map(([q, r]) => cell(q, r));
+        cells.forEach(c => Object.assign(c, { type: "room", kind, doors: 0, room: id }));
+        cells.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && cells.includes(n)) c.doors |= 1 << f; } });
+        for (const [q, r, f] of [doorA, doorB]) {
+          const [mq, mr] = m.cell([q, r]), mf = m.face(f), c = cell(mq, mr), n = neighbor(c, mf);
+          if (n && !cells.includes(n)) c.doors |= 1 << mf;
+        }
+        S.rooms.push({ id, kind, cells, claimedBy: null, home: team });
+      });
+      break;
     }
-    const kind = i === 0 ? "generator" : i === 1 ? "station" : "room";
-    group.forEach(c => Object.assign(c, { type: "room", kind, doors: 0, group: i }));
-    group.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && group.includes(n)) c.doors |= 1 << f; } });
-    const outs = [];
-    group.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n)) outs.push([c, f]); } });
-    for (let d = 0; d < 2 && outs.length; d++) { const [c, f] = outs.splice(Math.floor(rng() * outs.length), 1)[0]; c.doors |= 1 << f; }
-    i++;
-  }
-  // Decks, hands, Observers.
+  });
+  // Decks, hands, Observers, objectives.
   const deck = () => {
     const cards = [];
     for (const shape of Object.keys(SHAPES)) for (let i = 0; i < cfg[shape]; i++) cards.push({ shape });
     for (let i = 0; i < cfg.dead; i++) cards.push({ shape: null, name: i % 2 ? "Wonder" : "Stair" });
     shuffle(cards); return cards;
   };
-  const teams = cfg.rival ? 2 : 1;
   const shared = deck();
+  const rewardKinds = [...new Set(S.rooms.filter(r => REWARDS[r.kind]).map(r => r.kind))];
   for (let t = 0; t < teams; t++) {
     const team = { id: t, start: corners[t], deck: cfg.handMode === "market" ? shared : deck(), discard: [], hand: [], cooldown: 0, think: cfg.botThink,
-                   walkers: [], stats: { plays: 0, discards: 0, routeAt: null, upAt: null, allUpAt: null, poweredAt: null, wait: 0, ready: 0 } };
-    for (let i = 0; i < cfg.observers; i++) team.walkers.push({ at: team.start, next: null, progress: 0, path: [], arrived: false });
+                   rewards: new Set(), objective: cfg.objectives && rewardKinds.length ? rewardKinds[Math.floor(S.rng() * rewardKinds.length)] : null,
+                   walkers: [], stats: { plays: 0, discards: 0, routeAt: null, upAt: null, allUpAt: null, wait: 0, ready: 0, caught: 0, bonus: 0 } };
+    for (let i = 0; i < cfg.observers; i++) team.walkers.push({ at: team.start, next: null, progress: 0, facing: null, arrived: false });
     S.teams.push(team);
   }
-  if (cfg.handMode === "market") { S.market = []; fillMarket(); }
-  else S.teams.forEach(t => { drawTo(t, true); });
-  S.dist = null;
+  // A Guardian waits in each lair, and comes out along whatever is built into its doorway.
+  S.rooms.filter(r => r.kind === "lair").forEach(r => S.guardians.push({ at: r.cells[0], next: null, progress: 0, last: null, frozen: false }));
+  if (cfg.handMode === "market") fillMarket(); else S.teams.forEach(t => drawTo(t, true));
   touch();
-  document.getElementById("seedLabel").textContent = "seed " + cfg.seed + ", " + S.cols + "x" + S.rows;
+  document.getElementById("seedLabel").textContent = "seed " + cfg.seed + ", " + (hex ? "hexagon r" + cfg.radius : S.cols + "x" + S.rows) + ", " + teams + (teams === 1 ? " team" : " teams");
   layout(); renderHand(); renderStats();
 }
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(S.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
+const handSize = t => cfg.handMode === "market" ? cfg.handSize : cfg.handSize + (t.rewards.has("station") ? 1 : 0);
 function takeCard(team, preferTile) {
-  const pile = cfg.handMode === "market" ? S.teams[0].deck : team.deck;
-  if (!pile.length && team.discard.length) { pile.push(...team.discard.splice(0)); shuffle(pile); }
+  const owner = cfg.handMode === "market" ? S.teams[0] : team, pile = owner.deck;
+  if (!pile.length && owner.discard.length) { pile.push(...owner.discard.splice(0)); shuffle(pile); }
   if (!pile.length) return null;
   if (preferTile) { const i = pile.findLastIndex(c => c.shape); if (i >= 0) return pile.splice(i, 1)[0]; }
   return pile.pop();
 }
 function drawTo(team, opening) {
-  while (team.hand.length < cfg.handSize) {
-    const card = takeCard(team, opening || (cfg.tilesOnly && gap(team.id) > 0));
+  while (team.hand.length < handSize(team)) {
+    const card = takeCard(team, opening || (cfg.tilesOnly && gap(team.id) !== 0));
     if (!card) break; team.hand.push(card);
   }
 }
 function fillMarket() {
   while (S.market.length < cfg.handSize) {
-    const tilesOnly = S.time === 0 || (cfg.tilesOnly && S.teams.some(t => gap(t.id) > 0));
+    const tilesOnly = S.time === 0 || (cfg.tilesOnly && S.teams.some(t => gap(t.id) !== 0));
     const card = takeCard(S.teams[0], tilesOnly); if (!card) break; S.market.push(card);
   }
 }
 const cardsOf = team => cfg.handMode === "market" ? S.market : team.hand;
 
-// ---------- The floor's graph: what is walkable, how far each ground cell is from joining the stair ----------
-function touch() { S.version++; S.dist = null; S.legalCache = null; }
+// ---------- The floor's graph ----------
+function touch() { S.version++; S.distCache.clear(); S.legalCache = null; }
 function walkable(from) {
   const seen = new Set([from]), open = [from];
   while (open.length) { const c = open.pop(); for (let f = 0; f < 6; f++) { const n = linked(c, f); if (n && !seen.has(n)) { seen.add(n); open.push(n); } } }
   return seen;
 }
-function buildDistances() {
-  if (S.dist) return S.dist;
-  const network = walkable(S.stair), steps = [];
+// How many tiles each empty cell is from joining `target`'s network (the cells walkable
+// from it), across empty ground. Cached until the floor changes.
+function distances(target) {
+  const id = target.q + "," + target.r;
+  if (S.distCache.has(id)) return S.distCache.get(id);
+  const network = walkable(target), steps = [];
   network.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && has(c.doors, f)) steps.push(n); } });
   const dist = new Map(steps.map(c => [c, 0])), queue = [...steps];
   while (queue.length) { const c = queue.shift(); for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && !dist.has(n)) { dist.set(n, dist.get(c) + 1); queue.push(n); } } }
-  S.dist = { network, dist };
-  return S.dist;
+  const out = { network, dist };
+  S.distCache.set(id, out);
+  return out;
 }
 function teamGround(team) {
   const t = S.teams[team], ground = new Set();
-  const froms = [t.start, ...t.walkers.filter(w => !w.arrived).map(w => w.at)];
-  froms.forEach(f => walkable(f).forEach(c => ground.add(c)));
+  [t.start, ...t.walkers.filter(w => !w.arrived).map(w => w.at)].forEach(f => walkable(f).forEach(c => ground.add(c)));
   return ground;
 }
 function frontier(ground) {
@@ -325,12 +395,12 @@ function frontier(ground) {
   ground.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && has(c.doors, f)) out.add(n); } });
   return out;
 }
-// Tiles a team's route is short of the stair; 0 once it can walk there.
-function gap(team) {
+// Tiles a team's route is short of `target` (the stair unless named); 0 once it can walk there.
+function gap(team, target = S.stair) {
   if (!S || !S.teams[team]) return null;
   const ground = teamGround(team);
-  if (ground.has(S.stair)) return 0;
-  const { dist } = buildDistances();
+  if (ground.has(target)) return 0;
+  const { dist } = distances(target);
   let best = Infinity;
   frontier(ground).forEach(c => { if (dist.has(c)) best = Math.min(best, dist.get(c) + 1); });
   return best === Infinity ? null : best;
@@ -338,7 +408,7 @@ function gap(team) {
 
 // ---------- Legality ----------
 function frozen(c) {
-  if (cfg.freeze === "off" || cfg.freeze === false || S.phase === "opening") return false;
+  if (cfg.freeze === "off" || S.phase === "opening") return false;
   const reach = cfg.freeze === "own" ? 0 : 1;
   return S.teams.some(t => t.walkers.some(w => !w.arrived && lateral(w.at, c) <= reach));
 }
@@ -347,6 +417,7 @@ function refusal(c, mask, team = 0) {
   const replacing = c.type === "tile" && cfg.replace && c.owner === team;
   if (built(c) && !replacing) return c.type === "tile" ? "that tile is not yours to replace" : "something is built there";
   if (replacing && c.doors === mask) return "it is already that shape";
+  if (S.guardians.some(g => g.at === c)) return "a Guardian stands there";
   if (frozen(c)) return "an Observer is watching that cell";
   let attaches = false;
   for (let f = 0; f < 6; f++) {
@@ -380,15 +451,12 @@ function canAct(team) {
   if (cfg.mode === "turns") return S.turn.team === team;
   return S.teams[team].cooldown <= 0;
 }
-function spend(team, index) {
+const cooldownOf = t => cfg.cooldown * (cfg.rewards && t.rewards.has("generator") ? 1 - cfg.genBoost : 1);
+function spend(team, index, free) {
   const t = S.teams[team], cards = cardsOf(t), card = cards.splice(index, 1)[0];
   (cfg.handMode === "market" ? S.teams[0] : t).discard.push(card);
   if (cfg.handMode === "market") fillMarket(); else drawTo(t, false);
-  afterAct(team);
-}
-function afterAct(team) {
-  const t = S.teams[team];
-  if (cfg.mode === "turns") endTurn(); else t.cooldown = cfg.cooldown;
+  if (cfg.mode === "turns") { if (!free) endTurn(); } else t.cooldown = free ? 0 : cooldownOf(t);
   t.think = cfg.botThink;
 }
 function play(team, index, c, rot) {
@@ -398,34 +466,62 @@ function play(team, index, c, rot) {
   if (why) return why;
   Object.assign(c, { type: "tile", doors: mask, owner: team, shape: card.shape });
   t.stats.plays++;
-  touch(); spend(team, index); noteRoutes();
+  touch(); spend(team, index, false); noteRoutes();
   return null;
 }
 function discard(team, index) {
   const t = S.teams[team];
   if (!canAct(team) || !cardsOf(t)[index]) return false;
-  t.stats.discards++; spend(team, index); return true;
+  t.stats.discards++;
+  spend(team, index, cfg.rewards && t.rewards.has("archive"));
+  return true;
 }
 function endTurn() {
-  const teams = S.teams.length;
-  S.turn = { team: (S.turn.team + 1) % teams, left: cfg.turnTime };
-  if (S.turn.team !== 0) S.teams[S.turn.team].think = cfg.botThink;
+  S.turn = { team: (S.turn.team + 1) % S.teams.length, left: cfg.turnTime };
+  S.teams[S.turn.team].think = cfg.botThink;
 }
-function noteRoutes() {
-  S.teams.forEach(t => { if (t.stats.routeAt === null && gap(t.id) === 0) t.stats.routeAt = S.time; });
+function noteRoutes() { S.teams.forEach(t => { if (t.stats.routeAt === null && gap(t.id) === 0) t.stats.routeAt = S.time; }); }
+
+// ---------- Rooms: claimed when a team's Observer walks in ----------
+function claimable(room, t) { return !t.rewards.has(room.kind) && (!cfg.contested || room.claimedBy === null || room.claimedBy === t.id); }
+function enterRoom(t, c) {
+  if (c.type !== "room" || !REWARDS[c.kind]) return;
+  const room = S.rooms[c.room];
+  if (t.objective === room.kind && !t.objectiveMet) { t.objectiveMet = true; t.stats.bonus = cfg.bonus; }
+  if (!cfg.rewards || !claimable(room, t)) return;
+  if (cfg.contested && room.claimedBy === null) room.claimedBy = t.id;
+  t.rewards.add(room.kind);
+  if (room.kind === "station") drawTo(t, false);
 }
 
-// ---------- The rival's bot Architect: the game's opening rule, lean ----------
+// ---------- The rival's bot Architect ----------
+// Its target: a reward room within its detour budget, or its objective's room, before the
+// stair; the stair otherwise.
+function botTarget(team) {
+  const t = S.teams[team], ground = teamGround(team);
+  const stairGap = gap(team);
+  let best = null;
+  S.rooms.forEach(room => {
+    if (!REWARDS[room.kind] || room.cells.some(c => ground.has(c))) return;
+    const wanted = (cfg.rewards && claimable(room, t)) || (t.objective === room.kind && !t.objectiveMet);
+    if (!wanted) return;
+    const g = gap(team, room.cells[0]);
+    // Within its detour budget, or the only way forward when the stair has none.
+    if (g === null || (g > cfg.botDetour && stairGap !== null)) return;
+    if (!best || g < best.g) best = { target: room.cells[0], g };
+  });
+  return best ? best.target : S.stair;
+}
 function botMove(team) {
-  const t = S.teams[team], cards = cardsOf(t);
-  const ground = teamGround(team);
-  if (ground.has(S.stair)) {
-    // Its route is open: build nothing more on this floor, keep the hand moving.
+  const t = S.teams[team], cards = cardsOf(t), ground = teamGround(team);
+  const target = botTarget(team);
+  if (ground.has(target)) {
+    // Nothing left to build toward on this floor: keep the hand moving.
     const dead = cards.findIndex(c => !c.shape);
-    if (dead >= 0) discard(team, dead); else if (cfg.mode === "turns") endTurn(); else t.cooldown = cfg.cooldown;
+    if (dead >= 0) discard(team, dead); else if (cfg.mode === "turns") endTurn(); else t.cooldown = cooldownOf(t);
     return;
   }
-  const { network, dist } = buildDistances();
+  const { network, dist } = distances(target);
   let best = null;
   frontier(ground).forEach(c => {
     if (!dist.has(c)) return;
@@ -434,19 +530,18 @@ function botMove(team) {
       for (let r = 0; r < 6; r++) {
         const mask = turn(SHAPES[card.shape].mask, r);
         if (refusal(c, mask, team)) continue;
-        let joinsGround = false, arrives = false, ahead = 0, side = 0, away = 0;
+        let joinsGround = false, arrives = false, ahead = 0, side = 0, away = 0, lair = false;
         for (let f = 0; f < 6; f++) {
           if (!has(mask, f)) continue;
           const n = neighbor(c, f);
           if (!n) continue;
-          if (built(n) && has(n.doors, opp(f))) { if (ground.has(n)) joinsGround = true; if (network.has(n)) arrives = true; }
-          else if (!built(n) && dist.has(n) && dist.get(n) < dist.get(c)) ahead++;
-          else if (!built(n) && dist.has(n) && dist.get(n) === dist.get(c)) side++;
-          else if (!built(n) && dist.has(n)) away++;
+          if (built(n) && has(n.doors, opp(f))) { if (ground.has(n)) joinsGround = true; if (network.has(n)) arrives = true; if (n.kind === "lair") lair = true; }
+          else if (!built(n) && dist.has(n)) { const d = dist.get(n), here = dist.get(c); if (d < here) ahead++; else if (d === here) side++; else away++; }
         }
         if (!joinsGround || (!arrives && !ahead && !side && !away)) continue;
         // Closer first; sideways, round a room, if not; a step away, out of a pocket, last.
-        const score = [arrives ? 0 : ahead ? 1 : side ? 2 : 3, dist.get(c), -ahead];
+        // Never into a lair while anything else will do.
+        const score = [lair ? 1 : 0, arrives ? 0 : ahead ? 1 : side ? 2 : 3, dist.get(c), -ahead];
         if (!best || lexLess(score, best.score)) best = { score, index, c, r };
       }
     });
@@ -457,24 +552,28 @@ function botMove(team) {
 function lexLess(a, b) { for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return false; }
 
 // ---------- Observers walk what is built ----------
+function faceTo(a, b) { for (let f = 0; f < 6; f++) if (neighbor(a, f) === b) return f; return null; }
 function stepWalkers(dt) {
-  const { dist } = buildDistances();
   S.teams.forEach(t => {
     const routed = t.stats.routeAt !== null;
     const started = cfg.start === "timer" ? S.phase === "run" : cfg.start === "route" ? routed : S.phase === "run" || routed;
     if (!started) return;
-    const powered = !cfg.dark || t.stats.poweredAt !== null;
+    const powered = !cfg.dark || t.rewards.has("generator");
     const pace = cfg.walk * (powered ? 1 : 0.5);
-    t.walkers.forEach(w => {
+    t.walkers.forEach((w, i) => {
       if (w.arrived) return;
       if (w.next) {
         w.progress += pace * dt;
-        if (w.progress >= 1) { w.at = w.next; w.next = null; w.progress = 0; if (w.at === S.stair) { w.arrived = true; markUp(t); return; } if (w.at.kind === "generator" && t.stats.poweredAt === null) t.stats.poweredAt = S.time; }
+        if (w.progress >= 1) {
+          w.at = w.next; w.next = null; w.progress = 0;
+          enterRoom(t, w.at);
+          if (w.at === S.stair) { w.arrived = true; markUp(t); }
+        }
         return;
       }
-      const path = route(w.at, t, dist);
-      if (path && path.length > 1) { w.next = path[1]; w.progress = 0; }
-      else { t.stats.wait += dt; }
+      const path = route(w.at, t, i);
+      if (path && path.length > 1) { w.next = path[1]; w.facing = faceTo(w.at, w.next); w.progress = 0; }
+      else t.stats.wait += dt;
     });
   });
 }
@@ -482,25 +581,74 @@ function markUp(t) {
   if (t.stats.upAt === null) t.stats.upAt = S.time;
   if (t.walkers.every(w => w.arrived) && t.stats.allUpAt === null) t.stats.allUpAt = S.time;
 }
-// Toward the stair if it can be walked to; otherwise toward the end of the route nearest joining it.
-function route(from, t, dist) {
+// The first Observer runs the team's errands: a reachable room it can claim, or its
+// objective's, before the stair. The rest head for the stair, or wait at the route's end.
+function route(from, t, index) {
   const prev = new Map([[from, null]]), queue = [from];
-  let goal = null, bestEnd = null, bestScore = Infinity;
+  const { dist } = distances(S.stair);
+  let stair = null, errand = null, bestEnd = null, bestScore = Infinity;
   while (queue.length) {
     const c = queue.shift();
-    if (c === S.stair) { goal = c; break; }
+    if (c === S.stair && !stair) stair = c;
+    if (index === 0 && !errand && c.type === "room" && REWARDS[c.kind]) {
+      const room = S.rooms[c.room];
+      if ((cfg.rewards && claimable(room, t)) || (t.objective === room.kind && !t.objectiveMet)) errand = c;
+    }
     let score = Infinity;
     for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && has(c.doors, f) && dist.has(n)) score = Math.min(score, dist.get(n)); }
     if (score < bestScore) { bestScore = score; bestEnd = c; }
-    for (let f = 0; f < 6; f++) { const n = linked(c, f); if (n && !prev.has(n)) { prev.set(n, c); queue.push(n); } }
+    // A Guardian is a roadblock: nobody walks through one, frozen or not.
+    for (let f = 0; f < 6; f++) { const n = linked(c, f); if (n && !prev.has(n) && !S.guardians.some(g => g.at === n || g.next === n)) { prev.set(n, c); queue.push(n); } }
   }
-  const end = goal || bestEnd;
+  const end = errand || stair || bestEnd;
   if (!end) return null;
   const path = [];
   for (let c = end; c; c = prev.get(c)) path.unshift(c);
   // Waiting for the route, stand back from its end, out of the Architect's way.
-  if (!goal && cfg.hangBack && path.length > 1) path.pop();
+  if (end === bestEnd && !stair && cfg.hangBack && path.length > 1) path.pop();
   return path;
+}
+
+// ---------- Guardians walk what is built, toward the nearest Observer they can reach ----------
+// An Observer freezes a Guardian on the cell it stands on or the cell it faces. A Guardian
+// that reaches an Observer it is not frozen by sends it back to its team's corner. Nobody
+// walks through a Guardian (see route), so one frozen in a corridor blocks it until the
+// Architect builds a way round.
+function watched(c) {
+  return S.teams.some(t => t.walkers.some(w => !w.arrived && (w.at === c || (w.facing !== null && neighbor(w.at, w.facing) === c))));
+}
+function stepGuardians(dt) {
+  if (S.phase === "opening") return;
+  S.guardians.forEach(g => {
+    g.frozen = watched(g.at);
+    if (g.frozen) return;
+    if (g.next) {
+      g.progress += cfg.guardianPace * dt;
+      if (g.progress >= 1) { g.last = g.at; g.at = g.next; g.next = null; g.progress = 0; }
+    } else {
+      const prey = new Set(S.teams.flatMap(t => t.walkers.filter(w => !w.arrived).map(w => w.at)));
+      const prev = new Map([[g.at, null]]), queue = [g.at];
+      let found = null;
+      while (queue.length && !found) {
+        const c = queue.shift();
+        if (c !== g.at && prey.has(c)) { found = c; break; }
+        for (let f = 0; f < 6; f++) { const n = linked(c, f); if (n && !prev.has(n)) { prev.set(n, c); queue.push(n); } }
+      }
+      if (found) { let c = found; while (prev.get(c) !== g.at) c = prev.get(c); g.next = c; }
+      else {
+        const ways = []; for (let f = 0; f < 6; f++) { const n = linked(g.at, f); if (n && n !== g.last) ways.push(n); }
+        if (!ways.length) { const back = g.last && linked(g.at, faceTo(g.at, g.last) ?? 0); if (back) ways.push(back); }
+        if (ways.length) g.next = ways[Math.floor(S.rng() * ways.length)];
+      }
+    }
+    // A catch: the Guardian stands where an Observer is, unwatched.
+    if (watched(g.at)) return;
+    S.teams.forEach(t => t.walkers.forEach(w => {
+      if (!w.arrived && w.at === g.at && !w.next) {
+        w.at = t.start; w.next = null; w.progress = 0; w.facing = null; t.stats.caught++;
+      }
+    }));
+  });
 }
 
 // ---------- The clock ----------
@@ -519,13 +667,13 @@ function tick(dt) {
     if (S.turn.team === 0) you.stats.ready += dt;
     if (S.turn.left <= 0) endTurn();
   }
-  // Bots: wait their thinking time once able, then move.
   S.teams.slice(1).forEach(t => {
     if (!canAct(t.id)) return;
     t.think -= dt;
     if (t.think <= 0) botMove(t.id);
   });
   stepWalkers(dt);
+  stepGuardians(dt);
   noteRoutes();
   const everyone = S.teams.every(t => t.walkers.every(w => w.arrived));
   if (you.walkers.every(w => w.arrived) && (everyone || S.time > (you.stats.allUpAt ?? 0) + 30)) finish();
@@ -542,21 +690,22 @@ function frame(now) {
 // ---------- Drawing ----------
 const canvas = document.getElementById("board"), ctx = canvas.getContext("2d");
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const SQ3 = Math.sqrt(3);
+const unit = c => [SQ3 * (c.q + c.r / 2), 1.5 * c.r];
 let G = { size: 20, ox: 0, oy: 0 };
 function layout() {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth || 1000;
-  const sqrt3 = Math.sqrt(3);
-  const unitsW = sqrt3 * (S.cols + (S.rows - 1) / 2), unitsH = 1.5 * (S.rows - 1) + 2;
-  const size = Math.min((w - 24) / unitsW, 680 / unitsH);
-  const h = Math.ceil(size * unitsH + 24);
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth || 1000;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  S.cells.forEach(c => { const [x, y] = unit(c); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+  const size = Math.min((w - 24) / (x1 - x0 + SQ3), 680 / (y1 - y0 + 2));
+  const h = Math.ceil(size * (y1 - y0 + 2) + 24);
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); canvas.style.height = h + "px";
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  G = { size, ox: (w - size * unitsW) / 2 + size * sqrt3 / 2, oy: 12 + size };
+  G = { size, ox: (w - size * (x1 - x0)) / 2 - size * x0, oy: 12 + size - size * y0 };
 }
-function centre(c) { const s = G.size; return [G.ox + s * Math.sqrt(3) * (c.q + c.r / 2), G.oy + s * 1.5 * c.r]; }
+function centre(c) { const [x, y] = unit(c); return [G.ox + G.size * x, G.oy + G.size * y]; }
 function hexPath(x, y, s) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); ctx.lineTo(x + s * Math.cos(a), y + s * Math.sin(a)); } ctx.closePath(); }
-function doorPoint(x, y, s, f) { const a = -Math.PI / 3 * f, d = s * Math.sqrt(3) / 2; return [x + d * Math.cos(a), y + d * Math.sin(a)]; }
+function doorPoint(x, y, s, f) { const a = -Math.PI / 3 * f, d = s * SQ3 / 2; return [x + d * Math.cos(a), y + d * Math.sin(a)]; }
 function drawTile(x, y, s, doors, fill, path, alpha = 1) {
   ctx.globalAlpha = alpha;
   hexPath(x, y, s * 0.94); ctx.fillStyle = fill; ctx.fill();
@@ -565,34 +714,40 @@ function drawTile(x, y, s, doors, fill, path, alpha = 1) {
   ctx.beginPath(); ctx.arc(x, y, s * 0.2, 0, Math.PI * 2); ctx.fillStyle = path; ctx.fill();
   ctx.globalAlpha = 1;
 }
+const teamColor = id => id === 0 ? css("--amber") : css("--violet");
+const teamFill = id => id === 0 ? "#3a2c16" : "#2a2440";
 function draw() {
   const w = canvas.clientWidth, h = canvas.height / (window.devicePixelRatio || 1);
   ctx.clearRect(0, 0, w, h);
   const s = G.size, you = S.teams[0];
   const card = cardsOf(you)[S.selected];
   const legal = canAct(0) ? legalCells(card) : new Map();
-  const { dist } = buildDistances();
+  const { dist } = distances(S.stair);
   const showDist = document.getElementById("k-showDist")?.checked;
   S.cells.forEach(c => {
     const [x, y] = centre(c);
     if (c.type === "ground") {
       hexPath(x, y, s * 0.94); ctx.fillStyle = frozen(c) ? "#103038" : "#141d22"; ctx.fill();
       ctx.strokeStyle = "#26343d"; ctx.lineWidth = 1; ctx.stroke();
-      if (showDist && dist.has(c)) { ctx.fillStyle = "#3d4f57"; ctx.font = `${Math.max(9, s * 0.42)}px ${css("--mono")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(dist.get(c) + 1, x, y); }
+      if (showDist && dist.has(c)) { ctx.fillStyle = "#4a5d66"; ctx.font = `${Math.max(9, s * 0.42)}px ${css("--mono")}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(dist.get(c) + 1, x, y); }
       if (legal.has(c)) {
         const fitsNow = legal.get(c).includes(S.rot);
         ctx.beginPath(); ctx.arc(x, y, s * (fitsNow ? 0.22 : 0.12), 0, Math.PI * 2);
         ctx.fillStyle = fitsNow ? css("--green") : "#2f5a4b"; ctx.fill();
       }
     } else if (c.type === "tile") {
-      drawTile(x, y, s, c.doors, c.owner === 0 ? "#3a2c16" : "#2a2440", c.owner === 0 ? css("--amber") : css("--violet"));
+      drawTile(x, y, s, c.doors, teamFill(c.owner), teamColor(c.owner));
       if (legal.has(c) && legal.get(c).includes(S.rot)) { hexPath(x, y, s * 0.9); ctx.strokeStyle = css("--green"); ctx.lineWidth = 1.5; ctx.stroke(); }
     } else if (c.type === "room") {
-      const tint = c.kind === "generator" ? css("--gold") : c.kind === "station" ? css("--cyan") : "#9aa7a8";
+      const room = S.rooms[c.room];
       drawTile(x, y, s, c.doors, "#1d2629", "#56666a");
-      ctx.beginPath(); ctx.arc(x, y, s * 0.3, 0, Math.PI * 2); ctx.fillStyle = tint; ctx.globalAlpha = c.kind === "room" ? 0.25 : 0.9; ctx.fill(); ctx.globalAlpha = 1;
+      if (c.kind === "lair") { hexPath(x, y, s * 0.86); ctx.strokeStyle = "#7a2a24"; ctx.lineWidth = 2; ctx.stroke(); }
+      if (REWARDS[c.kind]) {
+        ctx.beginPath(); ctx.arc(x, y, s * 0.32, 0, Math.PI * 2); ctx.fillStyle = css(REWARDS[c.kind].color); ctx.fill();
+        if (room.claimedBy !== null) { hexPath(x, y, s * 0.86); ctx.strokeStyle = teamColor(room.claimedBy); ctx.lineWidth = 3; ctx.stroke(); }
+      }
     } else if (c.type === "start") {
-      drawTile(x, y, s, c.doors, "#14262a", c.owner === 0 ? css("--amber") : css("--violet"));
+      drawTile(x, y, s, c.doors, "#14262a", teamColor(c.owner));
     } else if (c.type === "stair") {
       drawTile(x, y, s, c.doors, "#103326", css("--green"));
       ctx.strokeStyle = css("--green"); ctx.lineWidth = 2;
@@ -600,13 +755,18 @@ function draw() {
       ctx.fillStyle = css("--green"); ctx.beginPath(); ctx.moveTo(x + s * 0.1, y - s * 1.1); ctx.lineTo(x + s * 0.75, y - s * 0.9); ctx.lineTo(x + s * 0.1, y - s * 0.7); ctx.fill();
     }
   });
-  // The ghost of the play being made.
   if (S.hover && card && card.shape && (!built(S.hover) || (cfg.replace && S.hover.type === "tile" && S.hover.owner === 0))) {
     const [x, y] = centre(S.hover), mask = turn(SHAPES[card.shape].mask, S.rot);
     const ok = canAct(0) && !refusal(S.hover, mask);
     drawTile(x, y, s, mask, ok ? "#5a4214" : "#4a1714", ok ? css("--amber") : css("--red"), 0.85);
   }
-  // Observers.
+  // Guardians: a red triangle, hollow while frozen by a gaze.
+  S.guardians.forEach(g => {
+    let [x, y] = centre(g.at);
+    if (g.next) { const [nx, ny] = centre(g.next); x += (nx - x) * g.progress; y += (ny - y) * g.progress; }
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.42); ctx.lineTo(x + s * 0.38, y + s * 0.3); ctx.lineTo(x - s * 0.38, y + s * 0.3); ctx.closePath();
+    if (g.frozen) { ctx.strokeStyle = css("--red"); ctx.lineWidth = 2.5; ctx.stroke(); } else { ctx.fillStyle = css("--red"); ctx.fill(); }
+  });
   S.teams.forEach(t => t.walkers.forEach((wk, i) => {
     if (wk.arrived) return;
     let [x, y] = centre(wk.at);
@@ -621,11 +781,11 @@ function draw() {
 // ---------- Panels ----------
 const fmt = t => t === null || t === undefined ? "-" : Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 const gapWords = g => g === null ? "no way through" : g === 0 ? "open to the stair" : g + (g === 1 ? " tile" : " tiles") + " short";
+const score = t => t.stats.upAt === null ? null : Math.max(0, t.stats.upAt - t.stats.bonus);
 function renderStatus() {
   const you = S.teams[0];
   const openingLeft = Math.max(0, cfg.opening - S.time);
-  const phase = S.done ? "DONE" : S.phase === "opening" ? "PLANNING" : "WALKING";
-  document.getElementById("phase").textContent = phase;
+  document.getElementById("phase").textContent = S.done ? "DONE" : S.phase === "opening" ? "PLANNING" : "WALKING";
   document.getElementById("clock").textContent = fmt(S.time);
   let seat, fill;
   if (cfg.mode === "turns") {
@@ -633,30 +793,33 @@ function renderStatus() {
     fill = S.turn.team === 0 ? S.turn.left / cfg.turnTime : 0;
   } else {
     seat = you.cooldown > 0 ? "RECHARGING " + you.cooldown.toFixed(1) + " s" : "READY";
-    fill = 1 - you.cooldown / cfg.cooldown;
+    fill = 1 - you.cooldown / cooldownOf(you);
   }
   document.getElementById("seat").textContent = seat;
   document.getElementById("seatMeter").style.width = Math.round(Math.max(0, Math.min(1, fill)) * 100) + "%";
-  const gy = gap(0), gr = S.teams[1] ? gap(1) : undefined;
+  const gy = gap(0);
   const elY = document.getElementById("gapYou"); elY.textContent = gapWords(gy); elY.className = "v " + (gy === 0 ? "ok" : "");
-  document.getElementById("gapRival").textContent = gr === undefined ? "no rival" : gapWords(gr);
+  document.getElementById("gapRival").textContent = S.teams.length < 2 ? "no rival" : S.teams.slice(1).map(t => gapWords(gap(t.id))).join(" / ");
+  document.getElementById("rewards").textContent = cfg.rewards ? (REWARD_ORDER.filter(k => you.rewards.has(k)).map(k => REWARDS[k].short).join(" ") || "none yet") : "off";
+  document.getElementById("objectiveRow").hidden = !you.objective;
+  if (you.objective) document.getElementById("objective").textContent = (you.objectiveMet ? "met: " : "reach a ") + REWARDS[you.objective].name + " (-" + cfg.bonus + " s)";
   document.getElementById("endTurn").hidden = cfg.mode !== "turns";
-  const title = document.getElementById("bannerTitle"), detail = document.getElementById("bannerDetail"), banner = document.getElementById("banner");
-  if (S.done) { title.textContent = "RUN OVER"; detail.textContent = "Your Observers reached the stair at " + fmt(you.stats.upAt); }
+  const title = document.getElementById("bannerTitle"), detail = document.getElementById("bannerDetail");
+  if (S.done) { title.textContent = "RUN OVER"; detail.textContent = "Up at " + fmt(you.stats.upAt) + ", score " + fmt(score(you)) + ", " + you.stats.caught + " caught"; }
   else if (S.phase === "opening") { title.textContent = "PLANNING  " + fmt(Math.ceil(openingLeft)); detail.textContent = "Your Observers stand. Route: " + gapWords(gy); }
-  else if (gy > 0 || gy === null) { title.textContent = "THE ROUTE IS NOT FINISHED"; detail.textContent = "Your Observers wait at its end. Route: " + gapWords(gy); }
+  else if (gy !== 0) { title.textContent = "THE ROUTE IS NOT FINISHED"; detail.textContent = "Your Observers wait at its end. Route: " + gapWords(gy); }
   else { title.textContent = "WALKING"; detail.textContent = "Route open. " + you.walkers.filter(w => w.arrived).length + " / " + you.walkers.length + " at the stair"; }
   if (S.statsAt !== Math.floor(S.time)) { S.statsAt = Math.floor(S.time); renderStats(); }
-  // The hand redraws when it changes, not on a clock, so a click is never lost to a redraw.
   const handNow = cardsOf(you).map(c => c.shape || c.name).join() + ":" + S.selected + ":" + S.rot;
   if (handNow !== S.handShown) renderHand();
 }
 function renderStats() {
   const rows = S.teams.map(t => {
-    const s = t.stats, who = t.id === 0 ? "You" : "Rival";
+    const s = t.stats, who = t.id === 0 ? "You" : "Rival " + t.id;
+    const rewards = REWARD_ORDER.filter(k => t.rewards.has(k)).map(k => REWARDS[k].short).join(" ") || "-";
     return `<div class="row"><span class="${t.id === 0 ? "you" : "rival"}">${who}</span><span class="v">${s.plays} plays, ${s.discards} discards</span></div>
       <div class="row"><span>route open / first up</span><span class="v">${fmt(s.routeAt)} / ${fmt(s.upAt)}</span></div>
-      <div class="row"><span>Observers waiting</span><span class="v">${Math.round(s.wait)} s</span></div>`;
+      <div class="row"><span>rewards / caught / waiting</span><span class="v">${rewards} / ${s.caught} / ${Math.round(s.wait)} s</span></div>`;
   }).join("");
   const you = S.teams[0];
   document.getElementById("stats").innerHTML = rows + `<div class="row"><span>You, ready but not playing</span><span class="v">${Math.round(you.stats.ready)} s</span></div>`;
@@ -669,7 +832,7 @@ function cardCanvas(card, highlight) {
   if (card.shape) {
     const mask = turn(SHAPES[card.shape].mask, highlight ? S.rot : 0);
     g.strokeStyle = css("--amber"); g.lineCap = "round"; g.lineWidth = s * 0.36;
-    for (let f = 0; f < 6; f++) if (has(mask, f)) { const a = -Math.PI / 3 * f, d = s * Math.sqrt(3) / 2 * 0.98; g.beginPath(); g.moveTo(x, y); g.lineTo(x + d * Math.cos(a), y + d * Math.sin(a)); g.stroke(); }
+    for (let f = 0; f < 6; f++) if (has(mask, f)) { const a = -Math.PI / 3 * f, d = s * SQ3 / 2 * 0.98; g.beginPath(); g.moveTo(x, y); g.lineTo(x + d * Math.cos(a), y + d * Math.sin(a)); g.stroke(); }
     g.beginPath(); g.arc(x, y, s * 0.2, 0, Math.PI * 2); g.fillStyle = css("--amber"); g.fill();
   } else {
     g.strokeStyle = "#5c6a6e"; g.lineWidth = 6; g.beginPath(); g.moveTo(x - 18, y - 18); g.lineTo(x + 18, y + 18); g.moveTo(x + 18, y - 18); g.lineTo(x - 18, y + 18); g.stroke();
@@ -682,6 +845,7 @@ function renderHand() {
   document.getElementById("handLabel").textContent = cfg.handMode === "market" ? "Shared market" : "Your hand";
   document.getElementById("rotLabel").textContent = "turn " + (S.rot + 1) + " / 6";
   if (S.selected >= cards.length) S.selected = Math.max(0, cards.length - 1);
+  el.style.gridTemplateColumns = `repeat(${Math.max(5, cards.length)}, minmax(0, 1fr))`;
   el.innerHTML = "";
   cards.forEach((card, i) => {
     const b = document.createElement("button");
@@ -696,12 +860,11 @@ function renderHand() {
 // ---------- Input ----------
 function cellAt(px, py) {
   const s = G.size, x = (px - G.ox) / s, y = (py - G.oy) / s;
-  const r = y / 1.5, q = x / Math.sqrt(3) - r / 2;
-  // Round axial.
+  const r = y / 1.5, q = x / SQ3 - r / 2;
   let rx = Math.round(q), rz = Math.round(r), ry = Math.round(-q - r);
   const dx = Math.abs(rx - q), dz = Math.abs(rz - r), dy = Math.abs(ry + q + r);
   if (dx > dy && dx > dz) rx = -ry - rz; else if (dz > dy) rz = -rx - ry;
-  return inBounds(rx, rz) ? cell(rx, rz) : null;
+  return cell(rx, rz) || null;
 }
 function pointer(e) { const rect = canvas.getBoundingClientRect(); return cellAt(e.clientX - rect.left, e.clientY - rect.top); }
 canvas.addEventListener("mousemove", e => { S.hover = pointer(e); });
@@ -713,7 +876,6 @@ canvas.addEventListener("click", e => {
   const card = cardsOf(S.teams[0])[S.selected];
   if (!c || !card) return;
   if (!card.shape) { say("That card cannot be built on this floor. Discard it with X."); return; }
-  // Aiming at a cell it fits only turned: turn it there, as the desk does.
   const legal = legalCells(card).get(c);
   let rot = S.rot;
   if (legal && !legal.includes(rot)) { rot = legal[0]; S.rot = rot; }
@@ -726,7 +888,7 @@ function say(text) { document.getElementById("verdict").textContent = text; }
 document.addEventListener("keydown", e => {
   if (e.target.closest("input, select")) return;
   const k = e.key.toLowerCase();
-  if (k >= "1" && k <= "7") { S.selected = Number(k) - 1; renderHand(); }
+  if (k >= "1" && k <= "8") { S.selected = Number(k) - 1; renderHand(); }
   else if (k === "q") rotate(-1);
   else if (k === "e") rotate(1);
   else if (k === "x") { if (discard(0, S.selected)) say("Discarded."); renderHand(); }
@@ -749,26 +911,21 @@ function buildRules() {
   presets.innerHTML = '<span class="label">Presets</span>';
   Object.entries(PRESETS).forEach(([name, over]) => {
     const b = document.createElement("button"); b.type = "button"; b.className = "act"; b.textContent = name;
-    b.addEventListener("click", () => { cfg = Object.assign(defaults(), over, { seed: cfg.seed }); store.set("opening-lab-cfg", cfg); syncRules(); newRun(); });
+    b.addEventListener("click", () => { cfg = Object.assign(defaults(), over, { seed: cfg.seed }); store.set(CFG_KEY, cfg); syncRules(); newRun(); });
     presets.appendChild(b);
   });
   const apply = document.createElement("button"); apply.type = "button"; apply.className = "act primary"; apply.textContent = "Apply and new run";
   apply.addEventListener("click", () => { readRules(); newRun(); });
   const newSeed = document.createElement("button"); newSeed.type = "button"; newSeed.className = "act"; newSeed.textContent = "New layout";
-  newSeed.addEventListener("click", () => { readRules(); cfg.seed = Math.floor(Math.random() * 9000) + 1; syncRules(); store.set("opening-lab-cfg", cfg); newRun(); });
+  newSeed.addEventListener("click", () => { readRules(); cfg.seed = Math.floor(Math.random() * 9000) + 1; syncRules(); store.set(CFG_KEY, cfg); newRun(); });
   presets.append(apply, newSeed);
   body.appendChild(presets);
   KNOBS.forEach(k => {
     const wrap = document.createElement("div"); wrap.className = k.type === "check" ? "check" : "field";
-    if (k.type === "check") {
-      wrap.innerHTML = `<input type="checkbox" id="k-${k.id}"><label for="k-${k.id}">${k.label}</label>`;
-    } else if (k.type === "select") {
-      wrap.innerHTML = `<label for="k-${k.id}">${k.label}</label><select id="k-${k.id}">${k.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
-    } else if (k.type === "range") {
-      wrap.innerHTML = `<label for="k-${k.id}">${k.label}<output id="o-${k.id}"></output></label><input type="range" id="k-${k.id}" min="${k.min}" max="${k.max}" step="${k.step}">`;
-    } else {
-      wrap.innerHTML = `<label for="k-${k.id}">${k.label}</label><input type="number" id="k-${k.id}" min="1" step="1">`;
-    }
+    if (k.type === "check") wrap.innerHTML = `<input type="checkbox" id="k-${k.id}"><label for="k-${k.id}">${k.label}</label>`;
+    else if (k.type === "select") wrap.innerHTML = `<label for="k-${k.id}">${k.label}</label><select id="k-${k.id}">${k.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
+    else if (k.type === "range") wrap.innerHTML = `<label for="k-${k.id}">${k.label}<output id="o-${k.id}"></output></label><input type="range" id="k-${k.id}" min="${k.min}" max="${k.max}" step="${k.step}">`;
+    else wrap.innerHTML = `<label for="k-${k.id}">${k.label}</label><input type="number" id="k-${k.id}" min="1" step="1">`;
     body.appendChild(wrap);
     const input = wrap.querySelector("input, select");
     input.addEventListener("input", () => { if (k.type === "range") document.getElementById("o-" + k.id).textContent = input.value; });
@@ -793,37 +950,40 @@ function readRules() {
     const input = document.getElementById("k-" + k.id);
     cfg[k.id] = k.type === "check" ? input.checked : k.type === "select" ? input.value : Number(input.value);
   });
-  store.set("opening-lab-cfg", cfg);
+  store.set(CFG_KEY, cfg);
 }
 
 // ---------- The runs log ----------
-let log = store.get("opening-lab-log", []);
+let log = store.get("opening-lab-log-2", []);
 function variantName() {
-  const d = defaults(), diffs = KNOBS.filter(k => k.id !== "seed" && cfg[k.id] !== d[k.id]).map(k => k.id + "=" + cfg[k.id]);
-  return diffs.length ? diffs.join(" ") : "Experiment A";
+  const d = defaults();
+  const diffs = KNOBS.filter(k => k.id !== "seed" && cfg[k.id] !== d[k.id]).map(k => k.id + "=" + cfg[k.id]);
+  return diffs.length ? diffs.join(" ") : "Rooms and a Guardian";
 }
 function finish() {
   if (S.done) return;
   S.done = true;
-  const you = S.teams[0], rival = S.teams[1];
-  log.unshift({ n: (log[0]?.n ?? 0) + 1, variant: variantName(), seed: cfg.seed, route: you.stats.routeAt, up: you.stats.upAt, wait: Math.round(you.stats.wait), plays: you.stats.plays, discards: you.stats.discards, ready: Math.round(you.stats.ready), rivalUp: rival ? rival.stats.upAt : null });
-  log = log.slice(0, 40); store.set("opening-lab-log", log); renderLog(); renderStats();
+  const you = S.teams[0], rivals = S.teams.slice(1);
+  log.unshift({ n: (log[0]?.n ?? 0) + 1, variant: variantName(), seed: cfg.seed, route: you.stats.routeAt, up: you.stats.upAt, score: score(you), caught: you.stats.caught,
+                wait: Math.round(you.stats.wait), plays: you.stats.plays, discards: you.stats.discards, ready: Math.round(you.stats.ready),
+                rewards: REWARD_ORDER.filter(k => you.rewards.has(k)).map(k => REWARDS[k].short).join(" "),
+                rivalUp: rivals.length ? Math.min(...rivals.map(t => t.stats.upAt ?? Infinity)) : null });
+  log.forEach(r => { if (r.rivalUp === Infinity) r.rivalUp = null; });
+  log = log.slice(0, 40); store.set("opening-lab-log-2", log); renderLog(); renderStats();
 }
 function renderLog() {
-  document.querySelector("#log tbody").innerHTML = log.map(r => `<tr><td>${r.n}</td><td title="seed ${r.seed}">${r.variant}</td><td>${fmt(r.route)}</td><td>${fmt(r.up)}</td><td>${r.wait} s</td><td>${r.plays}</td><td>${fmt(r.rivalUp)}</td></tr>`).join("");
+  document.querySelector("#log tbody").innerHTML = log.map(r => `<tr><td>${r.n}</td><td title="seed ${r.seed}">${r.variant}</td><td>${fmt(r.route)}</td><td>${fmt(r.up)}</td><td>${fmt(r.score)}</td><td>${r.caught}</td><td>${r.wait} s</td><td>${r.plays}</td><td>${fmt(r.rivalUp)}</td></tr>`).join("");
 }
-document.getElementById("clearLog").addEventListener("click", () => { log = []; store.set("opening-lab-log", log); renderLog(); });
+document.getElementById("clearLog").addEventListener("click", () => { log = []; store.set("opening-lab-log-2", log); renderLog(); });
 document.getElementById("copyLog").addEventListener("click", () => {
-  const text = ["run\tvariant\tseed\troute\tup\twait_s\tplays\tdiscards\tready_s\trival_up"].concat(log.map(r => [r.n, r.variant, r.seed, fmt(r.route), fmt(r.up), r.wait, r.plays, r.discards, r.ready, fmt(r.rivalUp)].join("\t"))).join("\n");
-  const done = () => say("Runs copied: paste them to Claude.");
-  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => say("Copy refused by the browser."));
+  const text = ["run\tvariant\tseed\troute\tup\tscore\tcaught\twait_s\tplays\tdiscards\tready_s\trewards\trival_up"].concat(log.map(r => [r.n, r.variant, r.seed, fmt(r.route), fmt(r.up), fmt(r.score), r.caught, r.wait, r.plays, r.discards, r.ready, r.rewards, fmt(r.rivalUp)].join("\t"))).join("\n");
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => say("Runs copied: paste them to Claude."), () => say("Copy refused by the browser."));
 });
 
 // ---------- Start ----------
 buildRules();
 newRun();
 renderLog();
-layout();
 window.addEventListener("resize", layout);
 requestAnimationFrame(t => { last = t; frame(t); });
 </script>
