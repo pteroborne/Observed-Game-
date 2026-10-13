@@ -81,7 +81,7 @@ th { color: var(--muted); font-weight: 500; }
 <div class="app">
   <header>
     <h1>Architect Opening Lab</h1>
-    <p>Floor one of Architect Ascent, as a board: lay a route of tiles from your corner to the stair before and while your Observers walk it. Rooms on the way make your Architect stronger once your Observers reach them; a Guardian walks whatever is built. Every rule below is a knob.</p>
+    <p>Floor one of Architect Ascent, as a board: lay a route of tiles from your corner to the stair before and while your Observers walk it. Rooms on the way make your Architect stronger once your Observers reach them. Every doorway you leave open owes the Rogue a tile: it opens Guardian lairs into your route, or sends your route the wrong way. Every rule below is a knob.</p>
   </header>
 
   <div class="board-wrap">
@@ -97,7 +97,7 @@ th { color: var(--muted); font-weight: 500; }
       <span><i style="background:var(--gold)"></i>generator: faster cooldown</span>
       <span><i style="background:var(--cyan)"></i>station: bigger hand</span>
       <span><i style="background:var(--paper)"></i>archive: free discards</span>
-      <span><i style="background:var(--red)"></i>Guardian, and its lair (red rim)</span>
+      <span><i style="background:var(--red)"></i>Guardian, its lair (red rim), Rogue tiles</span>
       <span>Keys: 1-5 card, Q/E or wheel turn, click place, X discard, Space pause, R new run</span>
     </div>
     <details class="rules" id="rules" open>
@@ -172,6 +172,11 @@ const KNOBS = [
   { id: "bonus", label: "Objective worth (s)", type: "range", min: 0, max: 60, step: 5, def: 20 },
   { id: "guardians", label: "Guardian lairs per team (sealed until built into)", type: "range", min: 0, max: 2, step: 1, def: 1 },
   { id: "guardianPace", label: "Guardian pace (cells/s)", type: "range", min: 0.1, max: 1, step: 0.05, def: 0.35 },
+  { id: "rogue", label: "Rogue AI builds against the loyal teams", type: "check", def: true },
+  { id: "rogueRate", label: "Rogue tiles per open doorway a loyal play leaves", type: "range", min: 0, max: 2, step: 0.25, def: 1 },
+  { id: "rogueWhen", label: "The Rogue builds", type: "select", options: [["cooldown", "When that team's cooldown ends"], ["now", "At once"]], def: "cooldown" },
+  { id: "rogueOpening", label: "The Rogue builds during the opening", type: "check", def: true },
+  { id: "rewriteRogue", label: "Loyal Architects may replace Rogue tiles", type: "check", def: true },
   { id: "handMode", label: "Cards", type: "select", options: [["hand", "Private hand"], ["market", "Shared face-up market"]], def: "hand" },
   { id: "handSize", label: "Hand / market size", type: "range", min: 3, max: 7, step: 1, def: 5 },
   { id: "corridor", label: "Corridors in deck", type: "range", min: 0, max: 12, step: 1, def: 6 },
@@ -190,13 +195,15 @@ const KNOBS = [
 ];
 const PRESETS = {
   "Rooms and a Guardian": {},
-  "Plain race": { rewardRooms: 0, plainRooms: 2, guardians: 0, rewards: false },
+  "Plain race": { rewardRooms: 0, plainRooms: 2, guardians: 0, rewards: false, rogue: false },
+  "No Rogue": { rogue: false },
+  "Gentle Rogue": { rogueRate: 0.5 },
   "Three teams": { teams: "3", radius: 8 },
   "Secret objectives": { objectives: true },
   "Dark floor": { dark: true },
   "Turns 30 s": { mode: "turns", turnTime: 30 },
   "Market draft": { handMode: "market" },
-  "Game lattice": { shape: "parallelogram", rewardRooms: 0, plainRooms: 2, guardians: 0, rewards: false },
+  "Game lattice": { shape: "parallelogram", rewardRooms: 0, plainRooms: 2, guardians: 0, rewards: false, rogue: false },
 };
 const defaults = () => Object.fromEntries(KNOBS.map(k => [k.id, k.def]));
 const store = {
@@ -262,7 +269,8 @@ function newRun() {
   const teams = cfg.rival ? (hex ? Number(cfg.teams) : 2) : 1;
   S = { cells: new Map(), time: 0, phase: "opening", paused: false, done: false, selected: 0, rot: 0, hover: null,
         version: 0, rng: mulberry((Number(cfg.seed) || 1) * 977 + 13), teams: [], market: [], guardians: [], rooms: [],
-        turn: { team: 0, left: cfg.turnTime }, distCache: new Map(), cols: cfg.cols, rows: cfg.rows };
+        turn: { team: 0, left: cfg.turnTime }, distCache: new Map(), cols: cfg.cols, rows: cfg.rows,
+        rogue: { tiles: 0, released: 0 } };
   if (hex) {
     const R = cfg.radius;
     for (let q = -R; q <= R; q++) for (let r = -R; r <= R; r++) if (Math.abs(q + r) <= R) S.cells.set(key(q, r), { q, r, type: "ground", doors: 0, owner: null });
@@ -330,7 +338,7 @@ function newRun() {
   const rewardKinds = [...new Set(S.rooms.filter(r => REWARDS[r.kind]).map(r => r.kind))];
   for (let t = 0; t < teams; t++) {
     const team = { id: t, start: corners[t], deck: cfg.handMode === "market" ? shared : deck(), discard: [], hand: [], cooldown: 0, think: cfg.botThink,
-                   rewards: new Set(), objective: cfg.objectives && rewardKinds.length ? rewardKinds[Math.floor(S.rng() * rewardKinds.length)] : null,
+                   rewards: new Set(), rogueDebt: 0, objective: cfg.objectives && rewardKinds.length ? rewardKinds[Math.floor(S.rng() * rewardKinds.length)] : null,
                    walkers: [], stats: { plays: 0, discards: 0, routeAt: null, upAt: null, allUpAt: null, wait: 0, ready: 0, caught: 0, bonus: 0 } };
     for (let i = 0; i < cfg.observers; i++) team.walkers.push({ at: team.start, next: null, progress: 0, facing: null, arrived: false });
     S.teams.push(team);
@@ -367,32 +375,61 @@ const cardsOf = team => cfg.handMode === "market" ? S.market : team.hand;
 
 // ---------- The floor's graph ----------
 function touch() { S.version++; S.distCache.clear(); S.legalCache = null; }
-function walkable(from) {
+function walkable(from, pastGuardians = true) {
   const seen = new Set([from]), open = [from];
-  while (open.length) { const c = open.pop(); for (let f = 0; f < 6; f++) { const n = linked(c, f); if (n && !seen.has(n)) { seen.add(n); open.push(n); } } }
+  const blocked = n => !pastGuardians && S.guardians.some(g => g.at === n);
+  while (open.length) { const c = open.pop(); for (let f = 0; f < 6; f++) { const n = linked(c, f); if (n && !seen.has(n) && !blocked(n)) { seen.add(n); open.push(n); } } }
   return seen;
 }
-// How many tiles each empty cell is from joining `target`'s network (the cells walkable
-// from it), across empty ground. Cached until the floor changes.
+// How many tiles each empty cell needs besides its own to join `target`'s network (the
+// cells walkable from it). Empty cells cost a tile each; anything already built that a tile
+// can join, a rival's corridor or the Rogue's or a room, costs nothing to pass through, and
+// a lair is never a way. Cached until the floor changes.
 function distances(target) {
   const id = target.q + "," + target.r;
   if (S.distCache.has(id)) return S.distCache.get(id);
-  const network = walkable(target), steps = [];
-  network.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && has(c.doors, f)) steps.push(n); } });
-  const dist = new Map(steps.map(c => [c, 0])), queue = [...steps];
-  while (queue.length) { const c = queue.shift(); for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && !dist.has(n)) { dist.set(n, dist.get(c) + 1); queue.push(n); } } }
+  const network = walkable(target);
+  const passable = c => solid(c) && c.kind !== "lair";
+  const built = solid;
+  // Empty cells: tiles still needed. Built cells: tiles needed to connect them.
+  const dist = new Map(), joined = new Map(), deque = [];
+  const front = (c, d) => deque.unshift([c, d]), back = (c, d) => deque.push([c, d]);
+  network.forEach(c => { joined.set(c, 0); front(c, 0); });
+  while (deque.length) {
+    const [c, d] = deque.shift();
+    if ((built(c) ? joined.get(c) : dist.get(c)) < d) continue;
+    for (let f = 0; f < 6; f++) {
+      const n = neighbor(c, f); if (!n) continue;
+      if (built(c)) {
+        if (!has(c.doors, f)) continue;
+        // Through a doorway: onto empty ground at no extra cost, or on through a linked tile.
+        if (!built(n)) { if (!dist.has(n) || dist.get(n) > d) { dist.set(n, d); front(n, d); } }
+        else if (passable(n) && has(n.doors, opp(f)) && (!joined.has(n) || joined.get(n) > d)) { joined.set(n, d); front(n, d); }
+      } else if (!built(n)) {
+        if (!dist.has(n) || dist.get(n) > d + 1) { dist.set(n, d + 1); back(n, d + 1); }
+      } else if (passable(n) && has(n.doors, opp(f))) {
+        // A tile here would join that one's doorway.
+        if (!joined.has(n) || joined.get(n) > d + 1) { joined.set(n, d + 1); back(n, d + 1); }
+      }
+    }
+  }
   const out = { network, dist };
   S.distCache.set(id, out);
   return out;
 }
+// What a route must go round: everything built, but a Rogue tile a loyal Architect may
+// rebuild, which counts as ground to build on.
+const rebuildable = c => cfg.rewriteRogue && c.type === "tile" && c.owner === ROGUE;
+const solid = c => built(c) && !rebuildable(c);
 function teamGround(team) {
   const t = S.teams[team], ground = new Set();
-  [t.start, ...t.walkers.filter(w => !w.arrived).map(w => w.at)].forEach(f => walkable(f).forEach(c => ground.add(c)));
+  // Nobody walks through a Guardian: a route it stands in ends there, and wants a way round.
+  [t.start, ...t.walkers.filter(w => !w.arrived).map(w => w.at)].forEach(f => walkable(f, false).forEach(c => ground.add(c)));
   return ground;
 }
 function frontier(ground) {
   const out = new Set();
-  ground.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && has(c.doors, f)) out.add(n); } });
+  ground.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !ground.has(n) && !solid(n) && has(c.doors, f)) out.add(n); } });
   return out;
 }
 // Tiles a team's route is short of `target` (the stair unless named); 0 once it can walk there.
@@ -414,7 +451,7 @@ function frozen(c) {
 }
 function refusal(c, mask, team = 0) {
   if (!c) return "that is off the floor";
-  const replacing = c.type === "tile" && cfg.replace && c.owner === team;
+  const replacing = c.type === "tile" && (c.owner === team ? cfg.replace || team === ROGUE : team !== ROGUE && cfg.rewriteRogue && c.owner === ROGUE);
   if (built(c) && !replacing) return c.type === "tile" ? "that tile is not yours to replace" : "something is built there";
   if (replacing && c.doors === mask) return "it is already that shape";
   if (S.guardians.some(g => g.at === c)) return "a Guardian stands there";
@@ -425,6 +462,8 @@ function refusal(c, mask, team = 0) {
     if (!n) { if (has(mask, f)) return "a doorway would open onto the floor's edge"; continue; }
     if (!built(n)) continue;
     const mine = has(mask, f), theirs = has(n.doors, opp(f));
+    // Nobody caps the way up: a tile at the stair's doorway opens onto it.
+    if (n.type === "stair" && theirs && !mine) return "it would wall off the stair's doorway";
     if (mine && theirs) attaches = true;
     else if (cfg.strict && mine !== theirs) return "a doorway would meet a wall";
   }
@@ -436,7 +475,7 @@ function legalCells(card) {
   if (S.legalCache && S.legalCache.key === cacheKey) return S.legalCache.cells;
   const cells = new Map();
   S.cells.forEach(c => {
-    if (built(c) && !(c.type === "tile" && cfg.replace && c.owner === 0)) return;
+    if (built(c) && !(c.type === "tile" && ((cfg.replace && c.owner === 0) || (cfg.rewriteRogue && c.owner === ROGUE)))) return;
     const rots = [];
     for (let r = 0; r < 6; r++) if (!refusal(c, turn(SHAPES[card.shape].mask, r))) rots.push(r);
     if (rots.length) cells.set(c, rots);
@@ -466,7 +505,12 @@ function play(team, index, c, rot) {
   if (why) return why;
   Object.assign(c, { type: "tile", doors: mask, owner: team, shape: card.shape });
   t.stats.plays++;
+  // Every doorway the play leaves open onto empty ground is a tile owed to the Rogue.
+  let open = 0;
+  for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (has(mask, f) && n && !built(n)) open++; }
+  t.rogueDebt += open * cfg.rogueRate;
   touch(); spend(team, index, false); noteRoutes();
+  if (cfg.rogueWhen === "now") rogueTurn(team);
   return null;
 }
 function discard(team, index) {
@@ -477,6 +521,7 @@ function discard(team, index) {
   return true;
 }
 function endTurn() {
+  rogueTurn(S.turn.team);
   S.turn = { team: (S.turn.team + 1) % S.teams.length, left: cfg.turnTime };
   S.teams[S.turn.team].think = cfg.botThink;
 }
@@ -492,6 +537,79 @@ function enterRoom(t, c) {
   if (cfg.contested && room.claimedBy === null) room.claimedBy = t.id;
   t.rewards.add(room.kind);
   if (room.kind === "station") drawTo(t, false);
+}
+
+// ---------- The Rogue AI ----------
+// It is owed a tile for every doorway a loyal play leaves open, and builds them when that
+// team's cooldown ends: first a corridor from a sealed lair toward the team's route, to let
+// its Guardian out into it; with no lair left to open, a wrong turn on the cell the route
+// needs next. It chooses any shape, and cannot build where an Observer is watching.
+const ROGUE = -1;
+function rogueTurn(team) {
+  const t = S.teams[team];
+  if (!cfg.rogue || !t || S.done) return;
+  if (S.phase === "opening" && !cfg.rogueOpening) return;
+  const owed = Math.floor(t.rogueDebt);
+  t.rogueDebt -= owed;
+  for (let i = 0; i < owed; i++) if (!rogueMove(team)) break;
+}
+function rogueBuild(c, mask) {
+  Object.assign(c, { type: "tile", doors: mask, owner: ROGUE, shape: null });
+  S.rogue.tiles++;
+  touch(); noteRoutes();
+}
+function rogueMove(victim) {
+  const ground = teamGround(victim), front = frontier(ground);
+  if (!front.size) return false;
+  // How far each empty cell is from the victim's route, across empty ground.
+  const near = new Map([...front].map(c => [c, 0])), queue = [...front];
+  while (queue.length) { const c = queue.shift(); for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && !built(n) && !near.has(n)) { near.set(n, near.get(c) + 1); queue.push(n); } } }
+  const masks = Object.values(SHAPES).flatMap(sh => [0, 1, 2, 3, 4, 5].map(r => turn(sh.mask, r)));
+  // 1. A lair, still sealed: grow its corridor toward the victim, and open it into their route.
+  let best = null;
+  S.rooms.filter(r => r.kind === "lair" && S.guardians.some(g => r.cells.includes(g.at))).forEach(lair => {
+    const net = walkable(lair.cells[0]);
+    if ([...net].some(c => ground.has(c))) return;
+    frontier(net).forEach(c => {
+      if (!near.has(c)) return;
+      masks.forEach(mask => {
+        if (refusal(c, mask, ROGUE)) return;
+        let joins = false, opens = false, toward = false;
+        for (let f = 0; f < 6; f++) {
+          if (!has(mask, f)) continue;
+          const n = neighbor(c, f); if (!n) continue;
+          if (built(n) && has(n.doors, opp(f))) { if (net.has(n)) joins = true; if (ground.has(n)) opens = true; }
+          else if (!built(n) && near.has(n) && near.get(n) < near.get(c)) toward = true;
+        }
+        if (!joins || (!opens && !toward)) return;
+        const score = [opens ? 0 : 1, near.get(c)];
+        if (!best || lexLess(score, best.score)) best = { score, c, mask };
+      });
+    });
+  });
+  if (best) { rogueBuild(best.c, best.mask); return true; }
+  // 2. A wrong turn: the cell the victim's route most needs, joined to it and leading away.
+  const { dist } = distances(S.stair);
+  front.forEach(c => {
+    if (!dist.has(c)) return;
+    masks.forEach(mask => {
+      if (refusal(c, mask, ROGUE)) return;
+      // Joined to the route's doorway, so it lengthens the route rather than capping it.
+      let helps = false, joins = false, onward = false;
+      for (let f = 0; f < 6; f++) {
+        if (!has(mask, f)) continue;
+        const n = neighbor(c, f); if (!n) continue;
+        if (ground.has(n) && has(n.doors, opp(f))) joins = true;
+        if (!built(n) && dist.has(n)) { onward = true; if (dist.get(n) < dist.get(c)) helps = true; }
+        if (n === S.stair && has(n.doors, opp(f))) helps = true;
+      }
+      if (!joins || !onward || helps) return;
+      const score = [dist.get(c)];
+      if (!best || lexLess(score, best.score)) best = { score, c, mask };
+    });
+  });
+  if (best) { rogueBuild(best.c, best.mask); return true; }
+  return false;
 }
 
 // ---------- The rival's bot Architect ----------
@@ -541,7 +659,10 @@ function botMove(team) {
         if (!joinsGround || (!arrives && !ahead && !side && !away)) continue;
         // Closer first; sideways, round a room, if not; a step away, out of a pocket, last.
         // Never into a lair while anything else will do.
-        const score = [lair ? 1 : 0, arrives ? 0 : ahead ? 1 : side ? 2 : 3, dist.get(c), -ahead];
+        // With a Rogue, every doorway left open costs a Rogue tile: fewer is better.
+        let open = 0;
+        for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (has(mask, f) && n && !built(n)) open++; }
+        const score = [lair ? 1 : 0, arrives ? 0 : ahead ? 1 : side ? 2 : 3, dist.get(c), cfg.rogue ? open : 0, -ahead];
         if (!best || lexLess(score, best.score)) best = { score, index, c, r };
       }
     });
@@ -624,7 +745,10 @@ function stepGuardians(dt) {
     if (g.frozen) return;
     if (g.next) {
       g.progress += cfg.guardianPace * dt;
-      if (g.progress >= 1) { g.last = g.at; g.at = g.next; g.next = null; g.progress = 0; }
+      if (g.progress >= 1) {
+        if (g.at.kind === "lair" && g.next.kind !== "lair" && !g.out) { g.out = true; S.rogue.released++; }
+        g.last = g.at; g.at = g.next; g.next = null; g.progress = 0;
+      }
     } else {
       const prey = new Set(S.teams.flatMap(t => t.walkers.filter(w => !w.arrived).map(w => w.at)));
       const prev = new Map([[g.at, null]]), queue = [g.at];
@@ -660,7 +784,11 @@ function tick(dt) {
   if (S.phase === "opening" && S.time >= cfg.opening) S.phase = "run";
   const you = S.teams[0];
   if (cfg.mode === "realtime") {
-    S.teams.forEach(t => { t.cooldown = Math.max(0, t.cooldown - dt); });
+    S.teams.forEach(t => {
+      const cooling = t.cooldown > 0;
+      t.cooldown = Math.max(0, t.cooldown - dt);
+      if (cooling && t.cooldown <= 0 && cfg.rogueWhen === "cooldown") rogueTurn(t.id);
+    });
     if (you.cooldown <= 0 && cardsOf(you).some(c => c.shape)) you.stats.ready += dt;
   } else {
     S.turn.left -= dt;
@@ -714,8 +842,8 @@ function drawTile(x, y, s, doors, fill, path, alpha = 1) {
   ctx.beginPath(); ctx.arc(x, y, s * 0.2, 0, Math.PI * 2); ctx.fillStyle = path; ctx.fill();
   ctx.globalAlpha = 1;
 }
-const teamColor = id => id === 0 ? css("--amber") : css("--violet");
-const teamFill = id => id === 0 ? "#3a2c16" : "#2a2440";
+const teamColor = id => id === ROGUE ? css("--red") : id === 0 ? css("--amber") : css("--violet");
+const teamFill = id => id === ROGUE ? "#3a1714" : id === 0 ? "#3a2c16" : "#2a2440";
 function draw() {
   const w = canvas.clientWidth, h = canvas.height / (window.devicePixelRatio || 1);
   ctx.clearRect(0, 0, w, h);
@@ -755,7 +883,7 @@ function draw() {
       ctx.fillStyle = css("--green"); ctx.beginPath(); ctx.moveTo(x + s * 0.1, y - s * 1.1); ctx.lineTo(x + s * 0.75, y - s * 0.9); ctx.lineTo(x + s * 0.1, y - s * 0.7); ctx.fill();
     }
   });
-  if (S.hover && card && card.shape && (!built(S.hover) || (cfg.replace && S.hover.type === "tile" && S.hover.owner === 0))) {
+  if (S.hover && card && card.shape && (!built(S.hover) || (S.hover.type === "tile" && ((cfg.replace && S.hover.owner === 0) || (cfg.rewriteRogue && S.hover.owner === ROGUE))))) {
     const [x, y] = centre(S.hover), mask = turn(SHAPES[card.shape].mask, S.rot);
     const ok = canAct(0) && !refusal(S.hover, mask);
     drawTile(x, y, s, mask, ok ? "#5a4214" : "#4a1714", ok ? css("--amber") : css("--red"), 0.85);
@@ -822,7 +950,8 @@ function renderStats() {
       <div class="row"><span>rewards / caught / waiting</span><span class="v">${rewards} / ${s.caught} / ${Math.round(s.wait)} s</span></div>`;
   }).join("");
   const you = S.teams[0];
-  document.getElementById("stats").innerHTML = rows + `<div class="row"><span>You, ready but not playing</span><span class="v">${Math.round(you.stats.ready)} s</span></div>`;
+  const rogue = cfg.rogue ? `<div class="row"><span class="bad">Rogue</span><span class="v">${S.rogue.tiles} tiles, ${S.rogue.released} Guardians out, owed ${Math.floor(you.rogueDebt)} by you</span></div>` : "";
+  document.getElementById("stats").innerHTML = rows + rogue + `<div class="row"><span>You, ready but not playing</span><span class="v">${Math.round(you.stats.ready)} s</span></div>`;
 }
 function cardCanvas(card, highlight) {
   const c = document.createElement("canvas"); c.width = 112; c.height = 112;
