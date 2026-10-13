@@ -221,6 +221,7 @@ impl Plugin for HexWfcPlugin {
                         hud::sync,
                         hud::play::sync,
                         opening::sync,
+                        opening::read_news,
                         kinetic::sync_reticle,
                     )
                         .chain(),

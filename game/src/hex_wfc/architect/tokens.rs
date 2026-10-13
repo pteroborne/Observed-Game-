@@ -9,12 +9,20 @@
 //! grey while its floor is dark; and the summit flies a green flag, as does floor one's
 //! stair in a match with an opening, the goal its route is laid toward.
 //!
+//! An opening's floor (`observed_match::ascent::plan`) adds its prizes and its dangers. A
+//! wonder stands on a wide base across its three cells: gold while any team may still
+//! claim it, green once the desk's own team has, grey once a rival has; on it a generator
+//! is a bolt, a station a cyan plinth, an archive a stack of pale leaves. A sealed lair is a
+//! red disc barred across, grey once its Guardian is out; and every tile the Rogue laid by
+//! debt carries a small red diamond, so its corridors read as its own.
+//!
 //! Only where they are: the marks drawn from them are `board::draw_marks`'s, rebuilt with
 //! the rest of the floor's marks.
 
 use bevy::prelude::*;
 use observed_hex::HexCoord;
-use observed_match::ascent::sim::{ArchitectLab, ObserverState, TeamKnowledge};
+use observed_match::ascent::plan::WonderKind;
+use observed_match::ascent::sim::{ArchitectLab, ObserverState, TeamId, TeamKnowledge};
 use observed_style::architect::Role;
 
 /// What a token is made of: a unit disc or a unit block, scaled.
@@ -66,17 +74,57 @@ fn block(
     }
 }
 
-/// The tokens on `floor`: the bases under the pieces the team can see, and the places the
-/// blueprints show.
+/// The middle of a room's `cells`, `rise` above their deck: where a token for the whole
+/// room stands.
+fn middle(on_deck: &impl Fn(HexCoord, f32) -> Vec3, cells: &[HexCoord], rise: f32) -> Vec3 {
+    let sum: Vec3 = cells.iter().map(|&cell| on_deck(cell, rise)).sum();
+    sum / cells.len().max(1) as f32
+}
+
+/// A piece `scale` big standing `rise` above the middle of `cells`, turned `turn` about
+/// the vertical.
+fn across(
+    on_deck: &impl Fn(HexCoord, f32) -> Vec3,
+    cells: &[HexCoord],
+    piece: Piece,
+    scale: Vec3,
+    rise: f32,
+    turn: f32,
+    role: Role,
+) -> Token {
+    Token {
+        piece,
+        role,
+        at: Transform::from_translation(middle(on_deck, cells, rise + scale.y / 2.0))
+            .with_rotation(Quat::from_rotation_y(turn))
+            .with_scale(scale),
+    }
+}
+
+/// The base colour of a wonder for the desk of `team` (`None` at the Rogue board): gold
+/// while it can still be claimed, green once `team` has, grey once anyone else has.
+#[must_use]
+pub(super) fn wonder_base(claimed_by: Option<TeamId>, team: Option<TeamId>) -> Role {
+    match claimed_by {
+        None => Role::Fixture,
+        Some(owner) if Some(owner) == team => Role::Valid,
+        Some(_) => Role::Muted,
+    }
+}
+
+/// The tokens on `floor` for the desk of `team` (`None` at the Rogue board): the bases
+/// under the pieces the team can see, and the places the blueprints show.
 pub(super) fn tokens(
     rules: &ArchitectLab,
     knowledge: &TeamKnowledge,
     floor: u8,
+    team: Option<TeamId>,
     shows_observer: impl Fn(&observed_match::ascent::sim::Observer) -> bool,
     on_deck: impl Fn(HexCoord, f32) -> Vec3,
 ) -> Vec<Token> {
     let mut out = Vec::new();
     let known = |cell: &HexCoord| cell.level == floor && knowledge.cells.contains_key(cell);
+    let room_known = |cells: &std::collections::BTreeSet<HexCoord>| cells.iter().any(known);
     let powered = rules.economy.is_powered(floor);
 
     // The pieces' bases: a disc in the piece's colour, so it reads as a piece on the board.
@@ -137,6 +185,118 @@ pub(super) fn tokens(
             Vec3::ZERO,
             station,
         ));
+    }
+
+    // An opening's wonders: a wide base in the claim's colour, and the prize on it.
+    for wonder in rules
+        .wonders
+        .iter()
+        .filter(|wonder| room_known(&wonder.cells))
+    {
+        let cells: Vec<HexCoord> = wonder.cells.iter().copied().collect();
+        let base = wonder_base(wonder.claimed_by, team);
+        out.push(across(
+            &on_deck,
+            &cells,
+            Piece::Disc,
+            Vec3::new(6.0, 0.4, 6.0),
+            0.0,
+            0.0,
+            base,
+        ));
+        match wonder.kind {
+            WonderKind::Generator => {
+                out.push(across(
+                    &on_deck,
+                    &cells,
+                    Piece::Disc,
+                    Vec3::new(2.6, 0.7, 2.6),
+                    0.4,
+                    0.0,
+                    Role::Fixture,
+                ));
+                out.push(across(
+                    &on_deck,
+                    &cells,
+                    Piece::Block,
+                    Vec3::new(0.9, 6.0, 0.9),
+                    1.1,
+                    0.0,
+                    Role::Fixture,
+                ));
+            }
+            WonderKind::Station => {
+                out.push(across(
+                    &on_deck,
+                    &cells,
+                    Piece::Block,
+                    Vec3::new(3.0, 0.6, 3.0),
+                    0.4,
+                    0.0,
+                    Role::Observer,
+                ));
+                out.push(across(
+                    &on_deck,
+                    &cells,
+                    Piece::Block,
+                    Vec3::new(1.0, 2.6, 1.0),
+                    1.0,
+                    0.0,
+                    Role::Observer,
+                ));
+            }
+            WonderKind::Archive => {
+                for (leaf, turn) in [0.0_f32, 0.35, -0.3].into_iter().enumerate() {
+                    out.push(across(
+                        &on_deck,
+                        &cells,
+                        Piece::Block,
+                        Vec3::new(3.4, 0.5, 2.4),
+                        0.4 + 0.6 * leaf as f32,
+                        turn,
+                        Role::Text,
+                    ));
+                }
+            }
+        }
+    }
+
+    // An opening's lairs: a red disc barred across while sealed, grey once open.
+    for lair in rules.lairs.iter().filter(|lair| room_known(&lair.cells)) {
+        let cells: Vec<HexCoord> = lair.cells.iter().copied().collect();
+        let sealed = lair.released.is_none();
+        let role = if sealed { Role::Guardian } else { Role::Muted };
+        out.push(across(
+            &on_deck,
+            &cells,
+            Piece::Disc,
+            Vec3::new(3.4, 0.5, 3.4),
+            0.0,
+            0.0,
+            role,
+        ));
+        if sealed {
+            out.push(across(
+                &on_deck,
+                &cells,
+                Piece::Block,
+                Vec3::new(5.2, 0.8, 0.8),
+                0.5,
+                std::f32::consts::FRAC_PI_4,
+                Role::Guardian,
+            ));
+        }
+    }
+
+    // The Rogue's tiles, laid by debt: a small red diamond on each.
+    for &cell in rules.rogue_tiles.iter().filter(|cell| known(cell)) {
+        out.push(Token {
+            piece: Piece::Block,
+            role: Role::Guardian,
+            at: Transform::from_translation(on_deck(cell, 0.2))
+                .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_4))
+                .with_scale(Vec3::new(1.3, 0.4, 1.3)),
+        });
     }
 
     // The summit, and an opening's stair (`observed_match::ascent::plan`): a green flag,

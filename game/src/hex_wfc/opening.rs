@@ -6,11 +6,18 @@
 //! stair. It stays, without the clock, while the route is still short after the opening,
 //! so a team walking up to an unfinished route knows why it stops. The Architect reads the
 //! same words on the desk (`architect::readout`).
+//!
+//! The opening's wonders and lairs are news to a body as they happen: a notice when a team
+//! claims a wonder, saying what it gives the body's own Architect, and a warning when a
+//! lair on its floor lets its Guardian out (`read_news`).
 
 use bevy::prelude::*;
+use observed_match::ascent::plan::WonderKind;
 use observed_match::ascent::sim::TeamId as AscentTeam;
 
 use super::architect::ArchitectDesk;
+use super::hud::play::HudNotice;
+use super::hud::words::Tone;
 use super::sim::HexWfcRuntime;
 use crate::GameState;
 use crate::view::theme::{ACCENT, DIM, PANEL, TITLE};
@@ -69,7 +76,97 @@ pub(super) enum BannerLine {
     Detail,
 }
 
+/// What a body has been told of the opening's wonders and lairs: who had claimed each
+/// wonder, and whether each lair was open. Empty until the first look, which tells nothing.
+#[derive(Resource, Default)]
+pub(super) struct Heard {
+    wonders: Vec<Option<AscentTeam>>,
+    lairs: Vec<bool>,
+}
+
+/// The news since `heard`, for a body of `team` on `floor`: a lair opening on its floor
+/// first, as it is a danger, then a wonder claimed. `wonders` and `lairs` are as they now
+/// stand: each wonder's kind and claim, each lair's floor and whether it is open.
+#[must_use]
+pub(super) fn news(
+    heard: &Heard,
+    wonders: &[(WonderKind, Option<AscentTeam>)],
+    lairs: &[(u8, bool)],
+    team: AscentTeam,
+    floor: u8,
+) -> Option<(&'static str, Tone)> {
+    let opened = lairs.iter().enumerate().any(|(index, &(level, open))| {
+        open && level == floor && heard.lairs.get(index) == Some(&false)
+    });
+    if opened {
+        return Some((
+            "A lair has opened: a Guardian is loose on this floor",
+            Tone::Against,
+        ));
+    }
+    wonders
+        .iter()
+        .enumerate()
+        .filter(|&(index, &(_, claim))| claim.is_some() && heard.wonders.get(index) == Some(&None))
+        .map(|(_, &(kind, claim))| {
+            if claim == Some(team) {
+                let said = match kind {
+                    WonderKind::Generator => "Generator claimed: your Architect recharges faster",
+                    WonderKind::Station => "Station claimed: your Architect holds one more card",
+                    WonderKind::Archive => "Archive claimed: your Architect discards for free",
+                };
+                (said, Tone::Good)
+            } else {
+                ("The rival team has claimed a wonder", Tone::Against)
+            }
+        })
+        .next()
+}
+
+/// Tell a body of the opening's wonders and lairs as they change. At the desk the desk's
+/// tokens and rewards line say it.
+pub(super) fn read_news(
+    runtime: Res<HexWfcRuntime>,
+    desk: Option<Res<ArchitectDesk>>,
+    time: Res<Time>,
+    mut heard: ResMut<Heard>,
+    mut notice: ResMut<HudNotice>,
+) {
+    let Some(ascent) = runtime.ascent.as_ref() else {
+        return;
+    };
+    let rules = ascent.rules();
+    let wonders: Vec<(WonderKind, Option<AscentTeam>)> = rules
+        .wonders
+        .iter()
+        .map(|wonder| (wonder.kind, wonder.claimed_by))
+        .collect();
+    let lairs: Vec<(u8, bool)> = rules
+        .lairs
+        .iter()
+        .map(|lair| {
+            let level = lair.cells.iter().next().map_or(0, |cell| cell.level);
+            (level, lair.released.is_some())
+        })
+        .collect();
+    if desk.is_none() && runtime.local().in_facility() {
+        let local = runtime.local();
+        if let Some((said, tone)) = news(
+            &heard,
+            &wonders,
+            &lairs,
+            AscentTeam(local.team.0),
+            local.cell.level,
+        ) {
+            notice.show(said, tone, time.elapsed_secs_f64());
+        }
+    }
+    heard.wonders = wonders.into_iter().map(|(_, claim)| claim).collect();
+    heard.lairs = lairs.into_iter().map(|(_, open)| open).collect();
+}
+
 pub(super) fn setup(mut commands: Commands) {
+    commands.insert_resource(Heard::default());
     commands
         .spawn((
             DespawnOnExit(GameState::HexWfc),
@@ -239,11 +336,89 @@ mod tests {
         );
     }
 
+    /// A body hears of a claim once, in words for its own team or the rival's, and of a
+    /// lair only on its own floor; the first look tells nothing.
+    #[test]
+    fn a_body_hears_of_claims_and_of_lairs_on_its_floor() {
+        let us = AscentTeam(0);
+        let them = AscentTeam(1);
+        let quiet = [(WonderKind::Station, None)];
+        assert_eq!(
+            news(
+                &Heard::default(),
+                &[(WonderKind::Station, Some(us))],
+                &[(0, true)],
+                us,
+                0
+            ),
+            None
+        );
+        let heard = Heard {
+            wonders: vec![None],
+            lairs: vec![false],
+        };
+        assert_eq!(
+            news(
+                &heard,
+                &[(WonderKind::Station, Some(us))],
+                &[(0, false)],
+                us,
+                0
+            ),
+            Some((
+                "Station claimed: your Architect holds one more card",
+                Tone::Good
+            ))
+        );
+        assert_eq!(
+            news(
+                &heard,
+                &[(WonderKind::Station, Some(them))],
+                &[(0, false)],
+                us,
+                0
+            ),
+            Some(("The rival team has claimed a wonder", Tone::Against))
+        );
+        assert_eq!(
+            news(&heard, &quiet, &[(0, true)], us, 0).map(|(_, tone)| tone),
+            Some(Tone::Against)
+        );
+        assert_eq!(news(&heard, &quiet, &[(0, true)], us, 1), None);
+        let told = Heard {
+            wonders: vec![Some(us)],
+            lairs: vec![true],
+        };
+        assert_eq!(
+            news(
+                &told,
+                &[(WonderKind::Station, Some(us))],
+                &[(0, true)],
+                us,
+                0
+            ),
+            None
+        );
+    }
+
     #[test]
     fn everything_it_prints_is_ascii() {
         let printed = [banner(Some(5400), Some(12)), banner(None, Some(1))];
         for (title, detail) in printed.into_iter().flatten() {
             assert!(title.is_ascii() && detail.is_ascii(), "{title} / {detail}");
         }
+        let heard = Heard {
+            wonders: vec![None; 3],
+            lairs: vec![false],
+        };
+        for team in [AscentTeam(0), AscentTeam(1)] {
+            for kind in WonderKind::ALL {
+                let (said, _) = news(&heard, &[(kind, Some(AscentTeam(0)))], &[], team, 0)
+                    .expect("news of a claim");
+                assert!(said.is_ascii(), "{said}");
+            }
+        }
+        let (said, _) = news(&heard, &[], &[(0, true)], AscentTeam(0), 0).expect("a lair");
+        assert!(said.is_ascii(), "{said}");
     }
 }

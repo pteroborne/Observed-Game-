@@ -6,6 +6,7 @@ use observed_match::ascent::sim::{
 };
 
 use super::desk::DeskButton;
+use observed_match::ascent::plan::WonderKind;
 
 /// A card's name as the hand prints it.
 #[must_use]
@@ -181,6 +182,51 @@ pub(super) const fn controls(pad: bool, rogue: bool) -> &'static str {
     }
 }
 
+/// What a claimed wonder gives its team's Architect, in a few words.
+#[must_use]
+pub(super) const fn reward(kind: WonderKind) -> &'static str {
+    match kind {
+        WonderKind::Generator => "COOLDOWN 3/5",
+        WonderKind::Station => "HAND +1",
+        WonderKind::Archive => "FREE DISCARDS",
+    }
+}
+
+/// The side panel's rewards for a team's desk: what its wonders give it, and what its
+/// tiles owe the Rogue (`owed`, on a floor where the Rogue builds by debt).
+#[must_use]
+pub(super) fn rewards(claimed: &[WonderKind], owed: Option<u32>) -> String {
+    let mut said = if claimed.is_empty() {
+        "REWARDS  none yet: walk an Observer into a wonder".to_owned()
+    } else {
+        format!(
+            "REWARDS  {}",
+            claimed
+                .iter()
+                .map(|&kind| reward(kind))
+                .collect::<Vec<_>>()
+                .join("  /  ")
+        )
+    };
+    if let Some(owed) = owed {
+        let tiles = if owed == 1 { "TILE" } else { "TILES" };
+        said.push_str(&format!("\nROGUE IS OWED {owed} {tiles}"));
+    }
+    said
+}
+
+/// The Rogue board's account of what each team owes it.
+#[must_use]
+pub(super) fn owed_to_rogue(owed: &[(u8, u32)]) -> String {
+    format!(
+        "OWED  {}",
+        owed.iter()
+            .map(|(team, tiles)| format!("TEAM {}: {tiles}", team + 1))
+            .collect::<Vec<_>>()
+            .join("  /  ")
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,8 +265,29 @@ mod tests {
     }
 
     #[test]
+    fn the_rewards_line_names_each_claim_and_the_debt() {
+        assert_eq!(
+            rewards(&[], None),
+            "REWARDS  none yet: walk an Observer into a wonder"
+        );
+        assert_eq!(
+            rewards(&[WonderKind::Generator, WonderKind::Archive], Some(1)),
+            "REWARDS  COOLDOWN 3/5  /  FREE DISCARDS\nROGUE IS OWED 1 TILE"
+        );
+        assert_eq!(
+            owed_to_rogue(&[(0, 3), (1, 0)]),
+            "OWED  TEAM 1: 3  /  TEAM 2: 0"
+        );
+    }
+
+    #[test]
     fn everything_it_prints_is_in_the_shipped_font() {
-        let mut printed = vec![verdict(None), cooldown(90)];
+        let mut printed = vec![
+            verdict(None),
+            cooldown(90),
+            rewards(&WonderKind::ALL, Some(4)),
+            owed_to_rogue(&[(0, 1), (1, 2)]),
+        ];
         for pad in [false, true] {
             printed.push(controls(pad, false).to_owned());
             printed.push(controls(pad, true).to_owned());

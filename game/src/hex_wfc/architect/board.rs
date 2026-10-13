@@ -282,6 +282,14 @@ pub(super) fn draw_marks(
             .hash(&mut hasher);
     }
     rules.economy.is_powered(floor).hash(&mut hasher);
+    // An opening's prizes and dangers (`tokens`).
+    for wonder in &rules.wonders {
+        wonder.claimed_by.hash(&mut hasher);
+    }
+    for lair in &rules.lairs {
+        lair.released.is_some().hash(&mut hasher);
+    }
+    rules.rogue_tiles.hash(&mut hasher);
     for (key, state) in &rules.doors {
         (key.cell, key.face, *state == DoorState::Open).hash(&mut hasher);
     }
@@ -520,7 +528,8 @@ pub(super) fn draw_marks(
         ring(&mut commands, Role::Valid, summit);
     }
     let shows = |observer: &observed_match::ascent::sim::Observer| desk.shows(observer, knowledge);
-    for token in super::tokens::tokens(rules, knowledge, floor, shows, on_deck) {
+    let team = (!desk.rogue).then_some(desk.team);
+    for token in super::tokens::tokens(rules, knowledge, floor, team, shows, on_deck) {
         let mesh = match token.piece {
             super::tokens::Piece::Disc => &board.disc,
             super::tokens::Piece::Block => &board.bar,

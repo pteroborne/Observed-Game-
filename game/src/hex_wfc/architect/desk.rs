@@ -51,6 +51,9 @@ pub(super) enum Line {
     Phase,
     Floor,
     Pressure,
+    /// An opening's floor: the team's claimed rewards and what it owes the Rogue, or at
+    /// the Rogue board what each team owes it.
+    Rewards,
     Observers,
     Requests,
     Message,
@@ -292,6 +295,7 @@ fn side_panel(root: &mut ChildSpawnerCommands) {
         panel.spawn((Line::Heading, label("THE TEAM", 12.0, Role::Muted)));
         panel.spawn((Line::Observers, label("", 13.0, Role::Text)));
         panel.spawn((Line::Pressure, label("", 12.0, Role::Guardian)));
+        panel.spawn((Line::Rewards, label("", 12.0, Role::Fixture)));
         button(panel, DeskButton::Observers, false);
         // A team's alone: its eyes and its requests. The Rogue board has neither.
         panel

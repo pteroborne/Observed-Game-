@@ -155,6 +155,30 @@ pub(super) fn sync(
                     Role::Guardian,
                 )
             }
+            Line::Rewards if rules.wonders.is_empty() && !rules.rogue_by_debt() => {
+                (String::new(), Role::Muted)
+            }
+            Line::Rewards if desk.rogue => (
+                words::owed_to_rogue(
+                    &rules
+                        .team_knowledge
+                        .keys()
+                        .map(|team| (team.0, rules.rogue_debt.get(team).copied().unwrap_or(0)))
+                        .collect::<Vec<_>>(),
+                ),
+                Role::Guardian,
+            ),
+            Line::Rewards => {
+                let claimed: Vec<_> = rules
+                    .team_rewards
+                    .get(&desk.team)
+                    .map(|kinds| kinds.iter().copied().collect())
+                    .unwrap_or_default();
+                let owed = rules
+                    .rogue_by_debt()
+                    .then(|| rules.rogue_debt.get(&desk.team).copied().unwrap_or(0));
+                (words::rewards(&claimed, owed), Role::Fixture)
+            }
             Line::Observers => (
                 rules
                     .observers

@@ -197,3 +197,51 @@ Ascent input version 7, LAN protocol 21.
   longer: that is the playtest's question.
 
 Ascent input version 8, LAN protocol 22.
+
+### Step 9: the bots on the opening's floor (2026-10-13)
+
+- **Wonders.** During the opening the bot Architect builds to a wonder its team can still
+  claim when the route through it costs at most three tiles more than the route straight
+  on. It finishes the route before any detour, however near. A bot body walks up to ten
+  cells to claim a wonder for its team.
+- **Lairs.** The bot opens a sealed lair only when no other play will do.
+- **The last tile.** When one tile would finish the route and none in hand does, the bot
+  discards to dig for it, instead of spending the card elsewhere and owing the Rogue for
+  that card's doorways.
+- **Doorsteps a tile can finish.** The corpus has no wide turn. So a doorstep of the hub
+  beside the stair's foot, reached from the wrong side, can be a cell no tile will ever
+  fill: its one shape opens onto a cell boxed in by the stair. A doorstep now counts as
+  the way in only while some tile could finish through it, two steps deep. The bot will
+  not make one unfinishable, and `opening_gap` stops counting it.
+- **The Rogue fits its tiles.** A debt tile must meet every built neighbour doorway for
+  doorway. Before this, one mismatch was a contradiction that retracted the loyal route
+  beside it a tile every three seconds (seed 1).
+- **Detours only during the opening.** Once the bodies walk, a detour is tiles the
+  Rogue is owed for while the bodies wait at an unfinished route. Seed 5's east team
+  chained a dozen tiles of detours after the opening, its route four short.
+- **Measured** (`opening_balance_on_production_seeds`). Before these fixes, seed 6's east
+  team sat one tile short behind that doorstep for 33 seconds and the Rogue won. After
+  them, both teams climb on five of six seeds, at 131 to 164 seconds, with one to two
+  rewards claimed per team. No seed is a Rogue victory. On seed 6 the east team finishes
+  its route at 125 seconds, but a minor from the lair beside it catches its bodies again
+  and again; the west team climbs at 145 seconds and wins.
+- **For the playtest.** The Rogue's first debt, paid as the opening ends, opens both
+  lairs on most seeds: tiles laid in planning are already stale, so its lair corridors
+  meet the routes at once. Bodies also take about twenty seconds to cross the four-cell
+  stair (seen on every seed and not yet traced).
+
+### Step 10: the desk and the HUD (2026-10-13)
+
+- **Tokens** (`architect::tokens`). A wonder stands on a wide base across its three
+  cells: gold while it is unclaimed, green once the desk's team has claimed it, grey once
+  a rival has. On the base, a generator is a bolt, a station a cyan plinth, and an archive
+  a stack of pale leaves. A sealed lair is a red disc barred across, grey once its
+  Guardian is out. Every tile the Rogue laid by debt carries a small red diamond.
+- **Side panel.** A gold rewards line names what the team's claims give it, and how many
+  tiles it owes the Rogue. At the Rogue board, a line shows what each team owes it.
+- **HUD.** A body hears when a wonder is claimed: what it gives its own Architect, or that
+  the rival took one. It is warned when a lair on its floor lets its Guardian out.
+- The fresh-tile rim is left for the playtest to ask for. The diamonds already show
+  where the Rogue builds.
+
+Ascent input version 9, LAN protocol 23.
