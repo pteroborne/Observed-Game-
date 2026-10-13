@@ -534,6 +534,18 @@ impl HexWfcMatch {
         config: HexMatchConfig,
         content: Arc<HexMatchContent>,
     ) -> Result<Self, HexMatchError> {
+        Self::new_with_pins(seed, config, content, None)
+    }
+
+    /// [`Self::new_with_content`], the solve also honouring `pins`: an Ascent match's
+    /// opening pins its floor-one stair to the centre (`ascent::plan::opening_pins`). Pins
+    /// change the layout a seed solves to, so every peer of a match passes the same ones.
+    pub fn new_with_pins(
+        seed: u64,
+        config: HexMatchConfig,
+        content: Arc<HexMatchContent>,
+        pins: Option<observed_facility::hex_wfc::PinSet>,
+    ) -> Result<Self, HexMatchError> {
         let player_count = config.teams.saturating_mul(config.members_per_team);
         // Sixteen, matching `observed_net::lan::MAX_SEATS`. The old ceiling of 8
         // was below what the wire could carry once frames stopped being a fixed
@@ -549,8 +561,13 @@ impl HexWfcMatch {
         let production_scale =
             config.wfc.cols >= 28 && config.wfc.rows >= 20 && config.wfc.levels >= 10;
         let quotas = production_scale.then(|| HexRoomQuotas::for_team_count(config.teams));
-        let mut facility =
-            HexWfcWorld::generate_with_profile(seed, config.wfc, quotas, content.composition())?;
+        let pinned = pins.map(|pins| {
+            let mut profile = content.composition().clone();
+            profile.pin_sets.push(pins);
+            profile
+        });
+        let profile = pinned.as_ref().unwrap_or_else(|| content.composition());
+        let mut facility = HexWfcWorld::generate_with_profile(seed, config.wfc, quotas, profile)?;
         observed_authoring::initial_composition::seed_initial_halls(
             &mut facility,
             content.cells(),

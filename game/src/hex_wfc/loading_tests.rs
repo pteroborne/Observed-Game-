@@ -6,7 +6,7 @@ use observed_match::hex_wfc::HexMatchConfig;
 use super::super::launch::HexLaunchSpec;
 use super::diagnosis::WORKER_WATCHDOG_GRACE;
 use super::*;
-use crate::hex_wfc::launch::{HexLaunchError, HexSeedPolicy};
+use crate::hex_wfc::launch::{HexLaunchError, HexSeedPolicy, prepare};
 use crate::play_setup::{LaunchContext, PlayRules, PlaySeat};
 use observed_core::PlayerId;
 

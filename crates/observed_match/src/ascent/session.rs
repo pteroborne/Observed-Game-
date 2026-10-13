@@ -39,7 +39,10 @@ enum Scope {
 /// Version 5: a match may open with floor one laid by the Architects while the bodies
 /// stand (`ascent::plan`), and a bot Architect lays that route.
 /// Version 6: while a team's opening route is unfinished, every card it draws is a tile.
-pub const ASCENT_INPUT_VERSION: u16 = 6;
+/// Version 7: floor one opens as the Opening Lab's hexagon (`plan::hexagon`): nothing is
+/// built outside it, each team has a lobby in its corner, and the bot keeps the cells
+/// beside its plays fillable and builds sideways round what is in its way.
+pub const ASCENT_INPUT_VERSION: u16 = 7;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;

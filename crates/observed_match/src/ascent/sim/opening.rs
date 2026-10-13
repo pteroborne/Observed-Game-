@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use observed_facility::hex_wfc::HexPlacement;
-use observed_hex::{HexCoord, HexFace};
+use observed_hex::{HexCoord, HexFace, lateral_distance};
 
 use super::util::command_key;
 use super::{ArchitectCommand, ArchitectLab, CardId, CardKind, ObserverState, TeamId, TileShape};
@@ -119,6 +119,68 @@ impl ArchitectLab {
             .min()
     }
 
+    /// Whether some tile the corpus builds could fill empty `cell`, with `play` built
+    /// beside it: a shape whose doorways meet every open doorway facing it, and open onto
+    /// no wall, no edge of the lattice, and nothing outside an opening's hexagon. Three of
+    /// a team's own doorways facing one cell from three sides in a row is a cell nothing
+    /// fills (no tile has three doorways in a row), and a play that fits only by
+    /// mismatching a doorway there is a contradiction.
+    fn fillable(&self, cell: HexCoord, play: &HexPlacement) -> bool {
+        let grid = self.world.config.grid();
+        let outside = |at: HexCoord| {
+            self.opening_hexagon.is_some_and(|(centre, radius)| {
+                at.level == centre.level && lateral_distance(at, centre) > u32::from(radius)
+            })
+        };
+        let (mut needed, mut walled) = (0u8, 0u8);
+        for face in HexFace::LATERAL {
+            let bit = 1u8 << face.index();
+            let Some(next) = grid.neighbor(cell, face) else {
+                walled |= bit;
+                continue;
+            };
+            if outside(next) {
+                walled |= bit;
+                continue;
+            }
+            let there = if next == play.coord {
+                Some(*play)
+            } else {
+                self.world.placements.get(&next).copied()
+            };
+            match there {
+                Some(other) if other.space.built() => {
+                    if other.is_open(face.opposite()) {
+                        needed |= bit;
+                    } else {
+                        walled |= bit;
+                    }
+                }
+                _ => {}
+            }
+        }
+        TileShape::AUTHORED.into_iter().any(|shape| {
+            (0..6).any(|rotation| {
+                let doors = shape.doors(rotation);
+                doors & needed == needed && doors & walled == 0
+            })
+        })
+    }
+
+    /// Whether `play` leaves every empty cell beside it fillable (`fillable`).
+    fn leaves_fillable(&self, play: &HexPlacement) -> bool {
+        let grid = self.world.config.grid();
+        HexFace::LATERAL.into_iter().all(|face| {
+            grid.neighbor(play.coord, face).is_none_or(|next| {
+                self.world
+                    .placements
+                    .get(&next)
+                    .is_some_and(|placement| placement.space.built())
+                    || self.fillable(next, play)
+            })
+        })
+    }
+
     /// The cells walkable from `from` without leaving their floor: what a team on an
     /// opening's floor can reach. Kept to the floor so the question costs a floor's walk,
     /// not the whole building's.
@@ -186,14 +248,27 @@ impl ArchitectLab {
                     })
             })
         };
-        // Doorways the play leaves onto ground nearer joining: where the next play goes.
+        // Doorways the play leaves onto open ground, by whether they lead nearer joining
+        // than the play's own cell, as near, or further: where the next play goes.
         let onward = |placement: &HexPlacement, at: u32| {
-            HexFace::LATERAL
-                .into_iter()
-                .filter(|&face| placement.is_open(face))
-                .filter_map(|face| grid.neighbor(placement.coord, face))
-                .filter(|next| distances.get(next).is_some_and(|&d| d < at))
-                .count()
+            let mut leads = (0usize, 0usize, 0usize);
+            for face in HexFace::LATERAL {
+                if !placement.is_open(face) {
+                    continue;
+                }
+                let Some(&d) = grid
+                    .neighbor(placement.coord, face)
+                    .and_then(|next| distances.get(&next))
+                else {
+                    continue;
+                };
+                match d.cmp(&at) {
+                    std::cmp::Ordering::Less => leads.0 += 1,
+                    std::cmp::Ordering::Equal => leads.1 += 1,
+                    std::cmp::Ordering::Greater => leads.2 += 1,
+                }
+            }
+            leads
         };
         let frontier = self.frontier(&ground);
         // Tiles only, six turns each, on the frontier alone: the general search tries every
@@ -228,14 +303,29 @@ impl ArchitectLab {
                 })
             })
             .filter(|(_, changes)| self.mismatches_around(changes).1 == 0)
+            // Never leave an empty cell beside the play that no tile could fill.
+            .filter(|(_, changes)| self.leaves_fillable(&changes[0]))
             .filter(|(_, changes)| opens_onto(&changes[0], &|next| ground.contains(&next)))
             .filter_map(|(command, changes)| {
                 let placement = changes[0];
                 let arrives = opens_onto(&placement, &|next| goal.0.contains(&next));
                 let at = *distances.get(&placement.coord)?;
-                let ahead = onward(&placement, at);
-                (arrives || ahead > 0).then_some((
-                    (!arrives, at, usize::MAX - ahead, command_key(command)),
+                let (ahead, side, away) = onward(&placement, at);
+                // Nearer first; sideways, round a room or a stair, when nothing nearer fits;
+                // a step away, out of a pocket, last (the Opening Lab's tiers).
+                let tier = if arrives {
+                    0
+                } else if ahead > 0 {
+                    1
+                } else if side > 0 {
+                    2
+                } else if away > 0 {
+                    3
+                } else {
+                    return None;
+                };
+                Some((
+                    (tier, at, usize::MAX - ahead, command_key(command)),
                     command,
                 ))
             })

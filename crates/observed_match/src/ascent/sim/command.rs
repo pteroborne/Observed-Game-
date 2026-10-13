@@ -59,6 +59,8 @@ pub enum CommandRefusal {
     /// A door on a doorway of the room a floor's generator stands in: the generator is
     /// contested, and nobody may shut the others out of it (2026-10-10).
     GeneratorDoorway,
+    /// Outside floor one's hexagon, in a match that opened on one: rock.
+    OutsideFloor,
 }
 
 impl CommandRefusal {
@@ -83,6 +85,7 @@ impl CommandRefusal {
             Self::InvalidThreshold => "that face is not an open threshold",
             Self::DoorAlreadyPresent => "a deployable door already owns that threshold",
             Self::GeneratorDoorway => "the generator room's doorways stay open to every team",
+            Self::OutsideFloor => "that is solid rock, outside the floor",
             Self::FixedStructure => "rooms and stairs are built whole and cannot be rewritten",
             Self::Unbuildable => "no authored tile has that shape",
             Self::RogueOnly => "only the Rogue directs the Guardians or installs sensors",

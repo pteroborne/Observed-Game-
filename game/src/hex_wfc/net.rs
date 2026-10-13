@@ -117,9 +117,14 @@ pub(super) fn step(
     if request_resync {
         let launch = client.launch;
         match launch.and_then(|launch| {
-            match_from_launch(launch.seed, launch.config, launch.simulation_content_hash)
-                .ok()
-                .map(|game| (game, launch))
+            match_from_launch(
+                launch.seed,
+                launch.config,
+                launch.simulation_content_hash,
+                launch.ascent,
+            )
+            .ok()
+            .map(|game| (game, launch))
         }) {
             Some((match_state, launch)) => {
                 runtime.match_state = match_state;

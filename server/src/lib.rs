@@ -607,9 +607,19 @@ impl AuthoritativeServer {
         let (game, selected_seed) = (0..64u64)
             .find_map(|offset| {
                 let seed = seed.wrapping_add(offset);
-                HexWfcMatch::new_with_content(seed, config, Arc::clone(&self.content))
-                    .ok()
-                    .map(|game| (game, seed))
+                // An Ascent match opens on floor one's hexagon, its stair pinned at the
+                // centre, as every client solves it from the launch.
+                HexWfcMatch::new_with_pins(
+                    seed,
+                    config,
+                    Arc::clone(&self.content),
+                    self.config
+                        .ascent
+                        .then(|| observed_match::ascent::plan::opening_pins(config.wfc))
+                        .flatten(),
+                )
+                .ok()
+                .map(|game| (game, seed))
             })
             .ok_or("no solvable nearby server seed")?;
         self.config.base_seed = selected_seed.wrapping_sub(u64::from(self.session.match_number));
@@ -1372,8 +1382,16 @@ mod tests {
             "and the server's match plays them"
         );
 
-        let mut replica = HexWfcMatch::new_with_content(launch.seed, launch.config, content)
-            .expect("the launch reconstructs");
+        let mut replica = HexWfcMatch::new_with_pins(
+            launch.seed,
+            launch.config,
+            content,
+            launch
+                .ascent
+                .then(|| observed_match::ascent::plan::opening_pins(launch.config.wfc))
+                .flatten(),
+        )
+        .expect("the launch reconstructs");
         let seats = observed_match::ascent::facility::architect_seats(&replica, None);
         let seed = replica.seed;
         let mut rules = ascent

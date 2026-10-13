@@ -65,9 +65,13 @@ impl Peer {
         let launch = client.launch.expect("a launch");
         let local = client.view_player(&launch).expect("a view anchor");
         let architect = client.is_architect();
-        let mut match_state =
-            match_from_launch(launch.seed, launch.config, launch.simulation_content_hash)
-                .expect("the launch reconstructs");
+        let mut match_state = match_from_launch(
+            launch.seed,
+            launch.config,
+            launch.simulation_content_hash,
+            launch.ascent,
+        )
+        .expect("the launch reconstructs");
         let ascent = launch
             .ascent
             .then(|| crate::hex_wfc::ascent::lan_rules(&mut match_state, &launch))
@@ -388,9 +392,10 @@ fn a_human_architect_s_play_and_a_body_s_ask_travel_over_lan() {
         if !played
             && let Some(ascent) = runtime.ascent.as_ref()
             && let Some(play) = ascent.session().hands.get(&desk.team).and_then(|hand| {
-                let known = &ascent.rules().team_knowledge.get(&desk.team)?.cells;
+                // Judged against the whole building, as a loyal play is (the blueprints).
+                let building = &ascent.rules().world.placements;
                 hand.deck.hand.iter().find_map(|card| {
-                    known.keys().find_map(|&target| {
+                    building.keys().find_map(|&target| {
                         (0..6).find_map(|rotation| {
                             let play = ArchitectCommand::Play {
                                 card: card.id,

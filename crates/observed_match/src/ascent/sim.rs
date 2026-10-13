@@ -265,6 +265,9 @@ pub struct ArchitectLab {
     pub opening_until: u64,
     /// Floor one's stair up, the goal an opening's routes are laid toward.
     pub opening_stair: Option<HexCoord>,
+    /// Floor one's hexagon, its centre and radius, in a match that opened on one: nothing
+    /// is built on floor one outside it (`CommandRefusal::OutsideFloor`).
+    pub opening_hexagon: Option<(HexCoord, u16)>,
     pub traces: BTreeMap<String, BehaviorTrace>,
     pub command_log: Vec<(u64, ArchitectCommand)>,
     pub economy: EconomyState,
@@ -386,6 +389,7 @@ impl ArchitectLab {
             summit_team: None,
             opening_until: 0,
             opening_stair: None,
+            opening_hexagon: None,
             traces: BTreeMap::new(),
             command_log: Vec::new(),
             economy,
@@ -676,6 +680,12 @@ impl ArchitectLab {
         let Some(placement) = self.world.placements.get(&target) else {
             return Some(CommandRefusal::UnknownTarget);
         };
+        if self.opening_hexagon.is_some_and(|(centre, radius)| {
+            target.level == centre.level
+                && observed_hex::lateral_distance(target, centre) > u32::from(radius)
+        }) {
+            return Some(CommandRefusal::OutsideFloor);
+        }
         if self.collapsed_floors.contains(&target.level) {
             return Some(CommandRefusal::CollapsedFloor);
         }

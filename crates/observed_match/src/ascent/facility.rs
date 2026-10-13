@@ -119,6 +119,8 @@ pub struct AscentRules {
     fixtures: Vec<Fixture>,
     /// Collider-verified sites for station cards, refreshed after tile changes.
     station_points: BTreeMap<HexCoord, Vec3>,
+    /// What an opening laid out on floor one (`super::plan`), for the desk to show.
+    opening_floor: Option<super::plan::OpeningFloor>,
 }
 
 impl AscentRules {
@@ -192,6 +194,7 @@ impl AscentRules {
             bodies,
             fixtures,
             station_points,
+            opening_floor: None,
         };
         rules.observe(physical);
         Ok(rules)
@@ -209,7 +212,16 @@ impl AscentRules {
             return Err(Refusal::Tick);
         }
         let floor = super::plan::prepare(physical).map_err(Refusal::Opening)?;
+        // Caught bodies come back to their own corner (the Opening Lab's rule), so getting
+        // caught never brings anyone nearer the stair.
+        if floor.hexagon.is_some() {
+            physical.give_teams_lobbies(floor.starts.clone());
+        }
         let mut rules = Self::new(physical, seed, seats)?;
+        // Floor one's power at its hub, which every team is as far from.
+        if let Some((hub, _)) = floor.hexagon {
+            rules.move_generator(physical, hub);
+        }
         // A route to lay and nothing else to do: every team's first hand is tiles.
         for hand in rules.session.hands.values_mut() {
             hand.deck.deal_tiles();
@@ -217,10 +229,34 @@ impl AscentRules {
         let sim = &mut rules.session.sim;
         sim.opening_until = super::plan::OPENING_TICKS;
         sim.opening_stair = Some(floor.stair);
+        sim.opening_hexagon = floor.hexagon;
         // The first observation was made before the opening began: make it again, warding
         // nothing.
         sim.refresh_observation();
+        rules.opening_floor = Some(floor);
         Ok(rules)
+    }
+
+    /// Stand `cell`'s floor's generator at `cell`, wherever the siting put it.
+    fn move_generator(&mut self, physical: &HexWfcMatch, cell: HexCoord) {
+        let Some(floor) = physical.standing_point(cell) else {
+            return;
+        };
+        self.session.sim.economy.generators.insert(cell.level, cell);
+        self.fixtures.retain(|fixture| {
+            fixture.kind != power::FixtureKind::Generator || fixture.cell.level != cell.level
+        });
+        self.fixtures.push(power::Fixture {
+            kind: power::FixtureKind::Generator,
+            cell,
+            floor,
+        });
+    }
+
+    /// What the opening laid out on floor one, in a match that had one.
+    #[must_use]
+    pub const fn opening_floor(&self) -> Option<&super::plan::OpeningFloor> {
+        self.opening_floor.as_ref()
     }
 
     /// Floor one's stair up, while the match is in its opening.
@@ -513,6 +549,18 @@ impl AscentMatch {
         seats: &InputFrame,
     ) -> Result<BTreeMap<PlayerId, Refusal>, Refusal> {
         self.ascent.step(&mut self.physical, bodies, seats)
+    }
+
+    /// The first-person match, to stage something in a test.
+    #[cfg(test)]
+    pub(crate) fn physical_mut(&mut self) -> &mut HexWfcMatch {
+        &mut self.physical
+    }
+
+    /// The rules, to stage something in a test.
+    #[cfg(test)]
+    pub(crate) fn ascent_mut(&mut self) -> &mut AscentRules {
+        &mut self.ascent
     }
 
     /// The first-person match: bodies, geometry, colliders, the Guardian.

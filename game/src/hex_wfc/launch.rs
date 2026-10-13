@@ -86,8 +86,31 @@ impl std::error::Error for HexLaunchError {}
 /// Load the current committed corpus and construct the exact simulation described by
 /// `spec`. This function reads no settings or other mutable application resources.
 pub(crate) fn prepare(spec: HexLaunchSpec) -> Result<PreparedHexLaunch, HexLaunchError> {
+    prepare_launch(spec, false)
+}
+
+/// [`prepare`], solving an Ascent match with its opening's pins when `opening` asks: its
+/// floor-one stair at the centre (`observed_match::ascent::plan::opening_pins`). Every
+/// peer of a match prepares it alike, from the launch's rules.
+pub(crate) fn prepare_launch(
+    spec: HexLaunchSpec,
+    opening: bool,
+) -> Result<PreparedHexLaunch, HexLaunchError> {
     let content = load_current_content()?;
-    prepare_with_content(spec, &content)
+    prepare_with_content(spec, &content, opening)
+}
+
+/// A match for `seed`, solved with the opening's pins when `opening` asks.
+fn solve(
+    seed: u64,
+    spec: HexLaunchSpec,
+    content: &Arc<HexMatchContent>,
+    opening: bool,
+) -> Result<HexWfcMatch, HexMatchError> {
+    let pins = opening
+        .then(|| observed_match::ascent::plan::opening_pins(spec.config.wfc))
+        .flatten();
+    HexWfcMatch::new_with_pins(seed, spec.config, Arc::clone(content), pins)
 }
 
 pub(super) fn tile_dir() -> std::path::PathBuf {
@@ -142,6 +165,7 @@ pub(super) fn load_current_content() -> Result<Arc<HexMatchContent>, HexLaunchEr
 fn prepare_with_content(
     spec: HexLaunchSpec,
     content: &Arc<HexMatchContent>,
+    opening: bool,
 ) -> Result<PreparedHexLaunch, HexLaunchError> {
     match spec.seed_policy {
         HexSeedPolicy::Exact {
@@ -153,23 +177,20 @@ fn prepare_with_content(
                     actual: content.simulation_content_hash(),
                 });
             }
-            let match_state = HexWfcMatch::new_with_content(
-                spec.requested_seed,
-                spec.config,
-                Arc::clone(content),
-            )
-            .map_err(|error| HexLaunchError::ExactSeedRejected {
-                seed: spec.requested_seed,
-                error,
-            })?;
+            let match_state =
+                solve(spec.requested_seed, spec, content, opening).map_err(|error| {
+                    HexLaunchError::ExactSeedRejected {
+                        seed: spec.requested_seed,
+                        error,
+                    }
+                })?;
             Ok(finish_preparation(spec, match_state, 0, content))
         }
         HexSeedPolicy::Nearby => {
             let mut last_error = None;
             for seed_offset in 0..NEARBY_SEED_ATTEMPTS {
                 let selected_seed = spec.requested_seed.wrapping_add(seed_offset);
-                match HexWfcMatch::new_with_content(selected_seed, spec.config, Arc::clone(content))
-                {
+                match solve(selected_seed, spec, content, opening) {
                     Ok(match_state) => {
                         return Ok(finish_preparation(spec, match_state, seed_offset, content));
                     }
@@ -270,7 +291,7 @@ mod tests {
             seed_policy: HexSeedPolicy::Nearby,
         };
 
-        let committed = prepare_with_content(spec, &content).expect("committed prepares");
+        let committed = prepare_with_content(spec, &content, false).expect("committed prepares");
         let baseline_catalog = RuntimeHexCatalog {
             cells: content.cells().to_vec(),
             rooms: content.rooms().to_vec(),
@@ -278,7 +299,8 @@ mod tests {
             simulation_content_hash: content.simulation_content_hash(),
         };
         let baseline = Arc::new(HexMatchContent::from_runtime_catalog(baseline_catalog));
-        let unprofiled = prepare_with_content(spec, &baseline).expect("baseline still solves");
+        let unprofiled =
+            prepare_with_content(spec, &baseline, false).expect("baseline still solves");
 
         assert_ne!(
             committed.match_state.facility.placements, unprofiled.match_state.facility.placements,
@@ -310,8 +332,8 @@ mod tests {
             .expect("compact corpus has a solvable nearby seed");
         former_match.bind_simulation_content_hash(content.simulation_content_hash());
 
-        let first = prepare_with_content(spec, &content).expect("first prepared launch");
-        let second = prepare_with_content(spec, &content).expect("second prepared launch");
+        let first = prepare_with_content(spec, &content, false).expect("first prepared launch");
+        let second = prepare_with_content(spec, &content, false).expect("second prepared launch");
 
         assert_eq!(first.requested_seed, spec.requested_seed);
         assert_eq!(first.seed_offset, former_offset);

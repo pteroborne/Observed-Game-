@@ -1,0 +1,350 @@
+//! The lab's floor one (`tools/opening_lab`): a hexagon whose corners are all alike.
+//!
+//! Two teams start in its opposite corners, east and west, each in a pocket opening
+//! toward the centre. The centre is the hub hall the solve was pinned to, a doorway toward
+//! each team and the stair's foot behind it. Each team's half holds a wonder of each kind
+//! (a three-sector Cistern, a doorway out of each sector) and a lair, and every room in one
+//! half is the other's turned about the hub, so both teams face the same floor. Everything
+//! else on floor one, the cells outside the hexagon among it, is cleared to open ground.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use observed_core::TeamId;
+use observed_facility::hex_wfc::{
+    ClimbPart, HexArchetype, HexPlacement, authored_cistern_room, authored_hall, lateral_bit,
+};
+use observed_hex::{HexCoord, HexFace, lateral_distance};
+
+use super::{
+    OpeningError, OpeningFloor, OpeningRoom, WonderKind, centre_stair, hub_doors, opening_hexagon,
+    unbuilt,
+};
+use crate::hex_wfc::HexWfcMatch;
+
+/// How many tries a room gets to find a place that fits, mirror and all.
+const TRIES: usize = 400;
+/// How far rooms keep from each team's corner and from the hub, in cells: a room beside
+/// a corner boxes its team in against the hexagon's edge before it has laid a tile.
+const CLEAR_OF_CORNERS: u32 = 4;
+const CLEAR_OF_HUB: u32 = 3;
+/// How much longer than the straight line a team's way to the hub across open ground may
+/// be, once the rooms are placed.
+const DETOUR: u32 = 3;
+
+/// Whether the solve honoured the opening's pins: the hub and the stair stand at the
+/// centre of the hexagon, and two teams play.
+pub(super) fn honoured(physical: &HexWfcMatch) -> bool {
+    let config = physical.facility.config;
+    let Some((hub, _)) = opening_hexagon(config) else {
+        return false;
+    };
+    let Some(stair) = centre_stair(config, hub) else {
+        return false;
+    };
+    let placements = &physical.facility.placements;
+    (1..=2).contains(&physical.teams.len())
+        && placements
+            .get(&hub)
+            .is_some_and(|placement| placement.doors == hub_doors())
+        && stair.iter().all(|pinned| {
+            placements
+                .get(&pinned.coord)
+                .is_some_and(|placement| placement.archetype == pinned.archetype)
+        })
+}
+
+/// A deterministic stream from the match's seed, for where the rooms go.
+struct Draw(u64);
+
+impl Draw {
+    fn next(&mut self) -> u64 {
+        // SplitMix64.
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        usize::try_from(self.next() % (n.max(1) as u64)).unwrap_or(0)
+    }
+}
+
+/// What builds a room's cells at an anchor and a rotation: a wonder's, or a lair's.
+type Make<'a> = &'a dyn Fn(HexCoord, u8) -> Option<Vec<HexPlacement>>;
+
+/// A lateral door mask turned half round: each doorway to the opposite face.
+const fn half_turned(doors: u8) -> u8 {
+    ((doors << 3) | (doors >> 3)) & 0b11_1111
+}
+
+/// Lay floor one out as the lab's hexagon. The solve honoured its pins (`honoured`).
+pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, OpeningError> {
+    let config = physical.facility.config;
+    let (centre, radius) = opening_hexagon(config).ok_or(OpeningError::NoStair)?;
+    let stair = centre_stair(config, centre).ok_or(OpeningError::NoStair)?;
+    let foot = stair[0].coord;
+    let grid = config.grid();
+    let from_centre = |cell: HexCoord| lateral_distance(cell, centre);
+    // The half turn about the hub: every room in one team's half is the other's, turned.
+    let mirror = |cell: HexCoord| -> Option<HexCoord> {
+        let q = 2 * i32::from(centre.q) - i32::from(cell.q);
+        let r = 2 * i32::from(centre.r) - i32::from(cell.r);
+        let mirrored = HexCoord {
+            q: u16::try_from(q).ok()?,
+            r: u16::try_from(r).ok()?,
+            level: cell.level,
+        };
+        grid.contains(mirrored).then_some(mirrored)
+    };
+
+    // What stays: the hub, the stair's cells on floor one, and any room that reaches up
+    // through floor one into another.
+    let mut taken: BTreeSet<HexCoord> = std::iter::once(centre)
+        .chain(stair.iter().map(|placement| placement.coord))
+        .filter(|cell| cell.level == 0)
+        .collect();
+    let spanning: Vec<HexCoord> = physical
+        .facility
+        .blueprints
+        .iter()
+        .filter(|room| {
+            room.cells.iter().any(|c| c.level == 0) && room.cells.iter().any(|c| c.level != 0)
+        })
+        .flat_map(|room| room.cells.iter().copied().filter(|c| c.level == 0))
+        .collect();
+    taken.extend(spanning);
+
+    let mut builds: BTreeMap<HexCoord, HexPlacement> = BTreeMap::new();
+    // Each team's corner: a bend opening toward the hub and along the hexagon's side.
+    let teams: Vec<TeamId> = physical.teams.keys().copied().collect();
+    let east = HexCoord {
+        q: centre.q + radius,
+        r: centre.r,
+        level: 0,
+    };
+    // A match of one team plays the east half, and the west stays the same floor turned,
+    // its rooms the one team's too.
+    let (first, second) = (teams[0], teams.get(1).copied());
+    let west_team = second.unwrap_or(first);
+    let west = mirror(east).ok_or(OpeningError::NoStart(west_team))?;
+    let pockets = [
+        (
+            Some(first),
+            east,
+            lateral_bit(HexFace::West) | lateral_bit(HexFace::NorthWest),
+        ),
+        (
+            second,
+            west,
+            lateral_bit(HexFace::East) | lateral_bit(HexFace::SouthEast),
+        ),
+    ];
+    let mut starts = BTreeMap::new();
+    for (team, corner, doors) in pockets {
+        let pocket =
+            authored_hall(corner, doors).ok_or(OpeningError::NoStart(team.unwrap_or(first)))?;
+        builds.insert(corner, pocket);
+        taken.insert(corner);
+        if let Some(team) = team {
+            starts.insert(team, corner);
+        }
+    }
+
+    // Rooms, each placed once and turned into the other half: wonders, then lairs.
+    let mut draw = Draw(physical.seed ^ 0x6f70_656e_696e_6721);
+    let inner: Vec<HexCoord> = physical
+        .facility
+        .placements
+        .keys()
+        .copied()
+        .filter(|&cell| cell.level == 0 && from_centre(cell) + 2 <= u32::from(radius))
+        .collect();
+    // Clear of everything placed, a cell apart, with every doorway onto open floor inside
+    // the hexagon.
+    let fits = |cells: &[HexPlacement], taken: &BTreeSet<HexCoord>| {
+        cells.iter().all(|placement| {
+            let cell = placement.coord;
+            from_centre(cell) < u32::from(radius)
+                && taken
+                    .iter()
+                    .all(|&other| lateral_distance(cell, other) >= 2)
+                && HexFace::LATERAL.into_iter().all(|face| {
+                    placement.doors & lateral_bit(face) == 0
+                        || grid.neighbor(cell, face).is_some_and(|next| {
+                            cells.iter().any(|p| p.coord == next)
+                                || (from_centre(next) <= u32::from(radius)
+                                    && !taken.contains(&next))
+                        })
+                })
+        })
+    };
+    let mirrored = |cells: &[HexPlacement], made: Make<'_>| {
+        let anchor = mirror(cells[0].coord)?;
+        (0..6).find_map(|rotation| {
+            let turned = made(anchor, rotation)?;
+            let matches = cells.iter().all(|placement| {
+                mirror(placement.coord).is_some_and(|at| {
+                    turned
+                        .iter()
+                        .any(|t| t.coord == at && t.doors == half_turned(placement.doors))
+                })
+            });
+            matches.then_some(turned)
+        })
+    };
+    // Whether a corner still has a way to the hub across open ground no more than
+    // `DETOUR` cells longer than the straight line, with `blocked` built.
+    let open_way = |corner: HexCoord, blocked: &BTreeSet<HexCoord>| {
+        let straight = lateral_distance(corner, centre);
+        let mut seen = BTreeMap::from([(corner, 0u32)]);
+        let mut queue = std::collections::VecDeque::from([corner]);
+        while let Some(cell) = queue.pop_front() {
+            let steps = seen[&cell];
+            if lateral_distance(cell, centre) == 1 {
+                return steps < straight + DETOUR;
+            }
+            for face in HexFace::LATERAL {
+                if let Some(next) = grid.neighbor(cell, face)
+                    && next != centre
+                    && from_centre(next) <= u32::from(radius)
+                    && (!blocked.contains(&next) || next == corner)
+                    && !seen.contains_key(&next)
+                {
+                    seen.insert(next, steps + 1);
+                    queue.push_back(next);
+                }
+            }
+        }
+        false
+    };
+    let wonder = |anchor: HexCoord, rotation: u8| {
+        authored_cistern_room(config, anchor, rotation).map(|cells| cells.to_vec())
+    };
+    let lair = |cell: HexCoord, rotation: u8| {
+        let face = HexFace::LATERAL[usize::from(rotation % 3)];
+        authored_hall(cell, lateral_bit(face) | lateral_bit(face.opposite())).map(|p| vec![p])
+    };
+    let mut wonders = Vec::new();
+    let mut lairs = Vec::new();
+    let rooms: Vec<(Option<WonderKind>, Make<'_>)> = WonderKind::ALL
+        .into_iter()
+        .map(|kind| (Some(kind), &wonder as Make<'_>))
+        .chain(std::iter::once((None, &lair as Make<'_>)))
+        .collect();
+    for (kind, made) in rooms {
+        for _ in 0..TRIES {
+            let anchor = inner[draw.below(inner.len())];
+            let rotation = u8::try_from(draw.below(6)).unwrap_or(0);
+            let Some(one) = made(anchor, rotation) else {
+                continue;
+            };
+            if !fits(&one, &taken) {
+                continue;
+            }
+            let Some(other) = mirrored(&one, made) else {
+                continue;
+            };
+            let mut with_one = taken.clone();
+            with_one.extend(one.iter().map(|p| p.coord));
+            if !fits(&other, &with_one) {
+                continue;
+            }
+            let clear = one.iter().chain(other.iter()).all(|p| {
+                lateral_distance(p.coord, east).min(lateral_distance(p.coord, west))
+                    >= CLEAR_OF_CORNERS
+                    && lateral_distance(p.coord, centre) >= CLEAR_OF_HUB
+            });
+            let mut with_both = with_one.clone();
+            with_both.extend(other.iter().map(|p| p.coord));
+            if !clear || !open_way(east, &with_both) || !open_way(west, &with_both) {
+                continue;
+            }
+            // The copy nearer a team's corner is that team's.
+            let nearer_east = |cells: &[HexPlacement]| {
+                cells
+                    .iter()
+                    .map(|p| lateral_distance(p.coord, east))
+                    .sum::<u32>()
+                    <= cells
+                        .iter()
+                        .map(|p| lateral_distance(p.coord, west))
+                        .sum::<u32>()
+            };
+            for (cells, team) in [
+                (&one, if nearer_east(&one) { first } else { west_team }),
+                (&other, if nearer_east(&one) { west_team } else { first }),
+            ] {
+                for placement in cells.iter() {
+                    builds.insert(placement.coord, *placement);
+                    taken.insert(placement.coord);
+                }
+                let room = OpeningRoom {
+                    team,
+                    kind,
+                    cells: cells.iter().map(|p| p.coord).collect(),
+                };
+                if kind.is_some() {
+                    wonders.push(room);
+                } else {
+                    lairs.push(room);
+                }
+            }
+            break;
+        }
+    }
+
+    // Clear the rest of floor one, and the landings of the stairs that go with it. Floor
+    // one's rooms go from the facility's list with their cells, so nothing keeps a room
+    // (the prison's lobby among them) in open ground.
+    let world = &physical.facility;
+    let mut changes: BTreeMap<HexCoord, HexPlacement> = world
+        .placements
+        .iter()
+        .filter(|(cell, placement)| {
+            cell.level == 0 && placement.space.built() && !taken.contains(cell)
+        })
+        .map(|(&cell, _)| (cell, unbuilt(cell)))
+        .collect();
+    for (&cell, placement) in &world.placements {
+        if cell.level == 0
+            && !taken.contains(&cell)
+            && matches!(placement.archetype, HexArchetype::Climb { .. })
+        {
+            let above = HexCoord { level: 1, ..cell };
+            if world.placements.get(&above).is_some_and(|p| {
+                matches!(
+                    p.archetype,
+                    HexArchetype::Climb {
+                        part: ClimbPart::Landing { .. },
+                        ..
+                    }
+                )
+            }) && !stair.iter().any(|s| s.coord == above)
+            {
+                changes.insert(above, unbuilt(above));
+            }
+        }
+    }
+    changes.extend(builds);
+    physical
+        .facility
+        .blueprints
+        .retain(|room| room.cells.iter().any(|c| c.level != 0));
+    physical
+        .apply_directed_change(changes)
+        .map_err(|_| OpeningError::Clearing)?;
+    for (&team, &start) in &starts {
+        physical
+            .place_team(team, start, centre)
+            .map_err(|_| OpeningError::Blocked(team))?;
+    }
+    Ok(OpeningFloor {
+        stair: foot,
+        starts,
+        hexagon: Some((centre, radius)),
+        wonders,
+        lairs,
+    })
+}

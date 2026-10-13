@@ -102,14 +102,18 @@ pub(crate) fn match_from_launch(
     seed: u64,
     config: HexMatchConfig,
     expected_hash: [u8; 32],
+    opening: bool,
 ) -> Result<HexWfcMatch, HexLaunchError> {
-    prepare(HexLaunchSpec {
-        requested_seed: seed,
-        config,
-        seed_policy: HexSeedPolicy::Exact {
-            expected_content_hash: expected_hash,
+    super::launch::prepare_launch(
+        HexLaunchSpec {
+            requested_seed: seed,
+            config,
+            seed_policy: HexSeedPolicy::Exact {
+                expected_content_hash: expected_hash,
+            },
         },
-    })
+        opening,
+    )
     .map(|prepared| prepared.match_state)
 }
 

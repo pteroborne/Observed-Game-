@@ -2,30 +2,56 @@
 //!
 //! The 2026-10-10 playtest's bots climbed six floors in 3.8 minutes while their Architect
 //! made two plays, and won without needing one. The generated building already has its way
-//! up, so an Architect is never on the team's critical path. This is the first experiment
-//! in putting them there (docs/playtests/2026-10-10-solo-playtest.md, "Pacing").
+//! up, so an Architect is never on the team's critical path. The opening puts them there
+//! (docs/playtests/2026-10-10-solo-playtest.md, "Pacing"), and the Opening Lab
+//! (`tools/opening_lab`) tuned how (docs/plans/opening_lab_into_the_game.md).
 //!
 //! Floor one starts unbuilt between each team's corner and the stair up, and the match
 //! opens with [`OPENING_TICKS`] in which the bodies stand and the Architects lay the
-//! route (`ArchitectLab::opening_until`). Kept on floor one:
-//!
-//! - the stair up nearest the floor's centre: the goal every team builds toward;
-//! - the floor's rooms, its generator among them, as islands to route through or past;
-//! - a pocket at each team's corner, where its bodies start.
-//!
-//! Everything else on floor one is cleared to unbuilt ground an Architect can build on.
-//! The other stairs up from it go with their landings, so the centre's is the one way up.
+//! route (`ArchitectLab::opening_until`). The layout is the lab's (`hexagon`): a hexagon
+//! whose corners are all alike, the stair at its centre behind a hub hall that faces both
+//! teams, wonders and lairs mirrored so each team faces the same floor. The solve pins the
+//! stair there ([`opening_pins`]); a facility that does not have it falls back to the
+//! fairest stair the solve made (`fairest`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use observed_core::TeamId;
-use observed_facility::hex_wfc::{ClimbPart, HexArchetype, HexPlacement, HexSpace};
-use observed_hex::{HexCoord, HexFace, PortClass, lateral_distance};
+use observed_facility::hex_wfc::{
+    ClimbTurn, HexArchetype, HexPin, HexPlacement, HexSpace, HexWfcConfig, PinIntent, PinPortClass,
+    PinSet, authored_climb_shaped, lateral_bit,
+};
+use observed_hex::{HexCoord, HexFace, PortClass};
 
 use crate::hex_wfc::HexWfcMatch;
 
+mod fairest;
+mod hexagon;
+
 /// How long the opening lasts: ninety seconds at sixty ticks a second.
 pub const OPENING_TICKS: u64 = 90 * 60;
+
+/// The kinds of wonder a team's sector holds, in the order they are placed.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum WonderKind {
+    Generator,
+    Station,
+    Archive,
+}
+
+impl WonderKind {
+    pub const ALL: [Self; 3] = [Self::Generator, Self::Station, Self::Archive];
+}
+
+/// A room the opening placed for one team's sector, and its mirror in the other's.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OpeningRoom {
+    /// Whose sector it stands in.
+    pub team: TeamId,
+    /// A wonder's reward; `None` for a lair.
+    pub kind: Option<WonderKind>,
+    pub cells: Vec<HexCoord>,
+}
 
 /// What the opening laid out on floor one.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -34,6 +60,10 @@ pub struct OpeningFloor {
     pub stair: HexCoord,
     /// The cell each team starts on.
     pub starts: BTreeMap<TeamId, HexCoord>,
+    /// The hexagon floor one is, its centre and radius, when the lattice has one.
+    pub hexagon: Option<(HexCoord, u16)>,
+    pub wonders: Vec<OpeningRoom>,
+    pub lairs: Vec<OpeningRoom>,
 }
 
 /// Why floor one could not be laid out for an opening.
@@ -49,11 +79,91 @@ pub enum OpeningError {
     Blocked(TeamId),
 }
 
-/// The corners teams start in, in team order: opposite corners first, so two teams are as
-/// far apart as the floor allows.
-fn corners(cols: u16, rows: u16) -> [(u16, u16); 4] {
-    let (q, r) = (cols.saturating_sub(1), rows.saturating_sub(1));
-    [(0, 0), (q, r), (q, 0), (0, r)]
+/// Floor one's hexagon on `config`'s lattice: its centre and radius. The largest that
+/// fits, centred on the lattice; `None` where it would be too small to play on, or there is
+/// no floor above for its stair to reach. A 24 by 17 lattice holds a radius of 8.
+#[must_use]
+pub fn opening_hexagon(config: HexWfcConfig) -> Option<(HexCoord, u16)> {
+    let radius = (config.rows.saturating_sub(1) / 2).min(config.cols.saturating_sub(1) / 2);
+    if config.levels < 2 || radius < 4 {
+        return None;
+    }
+    let centre = HexCoord {
+        q: config.cols.saturating_sub(1) / 2,
+        r: config.rows.saturating_sub(1) / 2,
+        level: 0,
+    };
+    Some((centre, radius))
+}
+
+/// The hub hall at the hexagon's centre: a doorway toward each team's corner, east and
+/// west, the stair's foot to the north-east, and the south-west to keep it symmetric
+/// under a half turn.
+fn hub_doors() -> u8 {
+    lateral_bit(HexFace::East)
+        | lateral_bit(HexFace::NorthEast)
+        | lateral_bit(HexFace::West)
+        | lateral_bit(HexFace::SouthWest)
+}
+
+/// The stair the hub leads to: a straight flight climbing north-east from the cell beside
+/// the hub, its landing on floor two.
+fn centre_stair(config: HexWfcConfig, hub: HexCoord) -> Option<[HexPlacement; 4]> {
+    let foot = config.grid().neighbor(hub, HexFace::NorthEast)?;
+    authored_climb_shaped(
+        config,
+        foot,
+        HexFace::NorthEast,
+        ClimbTurn::Ahead,
+        ClimbTurn::Ahead,
+    )
+}
+
+/// What an opening match's solve must honour: the hub at the centre of floor one's
+/// hexagon and the stair behind it, so the solve builds floor two to meet the stair. A
+/// stair chosen after the solve can land in a region of floor two with no way on, once
+/// floor one is cleared; a pinned one cannot. Proved on eight production seeds
+/// (2026-10-12): every one solved, and every stair still reached the summit with floor one
+/// cleared. `None` where the lattice has no hexagon.
+#[must_use]
+pub fn opening_pins(config: HexWfcConfig) -> Option<PinSet> {
+    let (hub, _) = opening_hexagon(config)?;
+    let stair = centre_stair(config, hub)?;
+    let mut pins = vec![HexPin {
+        q: hub.q,
+        r: hub.r,
+        level: hub.level,
+        intent: PinIntent::Ports {
+            doors: hub_doors(),
+            up: PinPortClass::Sealed,
+            down: PinPortClass::Sealed,
+        },
+    }];
+    pins.extend(stair.iter().map(|placement| HexPin {
+        q: placement.coord.q,
+        r: placement.coord.r,
+        level: placement.coord.level,
+        intent: PinIntent::Archetype(placement.archetype),
+    }));
+    Some(PinSet {
+        id: "ascent-opening".to_owned(),
+        note: "Floor one's hub and stair, at the centre of its hexagon".to_owned(),
+        cols: config.cols,
+        rows: config.rows,
+        levels: config.levels,
+        pins,
+    })
+}
+
+/// Lay floor one of `physical` out for an opening, and stand each team at its start:
+/// the hexagon where the solve honoured its pins, the fairest stair otherwise. Before the
+/// first tick, and before the Ascent rules are made from the facility.
+pub fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, OpeningError> {
+    if hexagon::honoured(physical) {
+        hexagon::prepare(physical)
+    } else {
+        fairest::prepare(physical)
+    }
 }
 
 fn unbuilt(coord: HexCoord) -> HexPlacement {
@@ -66,168 +176,6 @@ fn unbuilt(coord: HexCoord) -> HexPlacement {
         up: PortClass::Sealed,
         down: PortClass::Sealed,
     }
-}
-
-/// Lay floor one of `physical` out for an opening, and stand each team at its start.
-/// Before the first tick, and before the Ascent rules are made from the facility.
-pub fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, OpeningError> {
-    let world = &physical.facility;
-    let config = world.config;
-    let grid = config.grid();
-    let floor: BTreeMap<HexCoord, HexPlacement> = world
-        .placements
-        .iter()
-        .filter(|(cell, _)| cell.level == 0)
-        .map(|(&cell, &placement)| (cell, placement))
-        .collect();
-    let climbing =
-        |placement: &HexPlacement| matches!(placement.archetype, HexArchetype::Climb { .. });
-
-    // Each flight: a stair's cells on this floor, found by touching each other.
-    let mut flights: Vec<BTreeSet<HexCoord>> = Vec::new();
-    let mut placed: BTreeSet<HexCoord> = BTreeSet::new();
-    for (&cell, placement) in &floor {
-        if !climbing(placement) || placed.contains(&cell) {
-            continue;
-        }
-        let mut flight = BTreeSet::from([cell]);
-        let mut open = vec![cell];
-        while let Some(at) = open.pop() {
-            for face in HexFace::LATERAL {
-                if let Some(next) = grid.neighbor(at, face)
-                    && floor.get(&next).is_some_and(climbing)
-                    && flight.insert(next)
-                {
-                    open.push(next);
-                }
-            }
-        }
-        placed.extend(flight.iter().copied());
-        flights.push(flight);
-    }
-    let centre = HexCoord {
-        q: config.cols / 2,
-        r: config.rows / 2,
-        level: 0,
-    };
-    let foot = |cell: &HexCoord| {
-        floor.get(cell).is_some_and(|placement| {
-            matches!(
-                placement.archetype,
-                HexArchetype::Climb {
-                    part: ClimbPart::Foot,
-                    ..
-                }
-            )
-        })
-    };
-    // The rooms, as islands.
-    let mut kept: BTreeSet<HexCoord> = world
-        .blueprints
-        .iter()
-        .flat_map(|blueprint| blueprint.cells.iter().copied())
-        .filter(|cell| cell.level == 0)
-        .collect();
-
-    // Each team's start: the built cell nearest its corner, with the cells its doors open
-    // onto, so a route has doorways to grow from.
-    let teams: Vec<TeamId> = physical.teams.keys().copied().collect();
-    let mut starts = BTreeMap::new();
-    for (index, &team) in teams.iter().enumerate() {
-        let (q, r) = corners(config.cols, config.rows)[index % 4];
-        let corner = HexCoord { q, r, level: 0 };
-        let start = floor
-            .iter()
-            .filter(|(cell, placement)| {
-                placement.space.built()
-                    && !placed.contains(cell)
-                    && !starts.values().any(|s| s == *cell)
-            })
-            .map(|(&cell, _)| cell)
-            .min_by_key(|&cell| (lateral_distance(cell, corner), cell))
-            .ok_or(OpeningError::NoStart(team))?;
-        kept.insert(start);
-        for face in HexFace::LATERAL {
-            if let Some(next) = grid.neighbor(start, face)
-                && floor[&start].is_open(face)
-                && floor.get(&next).is_some_and(|other| {
-                    other.space.built() && other.is_open(face.opposite()) && !climbing(other)
-                })
-            {
-                kept.insert(next);
-            }
-        }
-        starts.insert(team, start);
-    }
-
-    // What clearing everything but `keep` changes: the floor's other built cells, and the
-    // landings of the stairs that go with them.
-    let clearing = |keep: &BTreeSet<HexCoord>| {
-        let mut changes: BTreeMap<HexCoord, HexPlacement> = floor
-            .iter()
-            .filter(|(cell, placement)| placement.space.built() && !keep.contains(cell))
-            .map(|(&cell, _)| (cell, unbuilt(cell)))
-            .collect();
-        for cell in placed.iter().filter(|cell| !keep.contains(cell)) {
-            let above = HexCoord { level: 1, ..*cell };
-            if world.placements.get(&above).is_some_and(|placement| {
-                matches!(
-                    placement.archetype,
-                    HexArchetype::Climb {
-                        part: ClimbPart::Landing { .. },
-                        ..
-                    }
-                )
-            }) {
-                changes.insert(above, unbuilt(above));
-            }
-        }
-        changes
-    };
-
-    // The fairest stair that still leads to the summit once the floor is
-    // cleared. Floor one can be the hub that joins the regions of floor two, so a stair
-    // whose landing reached the summit only back through floor one leads nowhere now.
-    let mut feet: Vec<(HexCoord, usize)> = flights
-        .iter()
-        .enumerate()
-        .flat_map(|(index, flight)| flight.iter().filter(|c| foot(c)).map(move |&c| (c, index)))
-        .collect();
-    // Fair first: the stair the furthest team is nearest; then the most central.
-    feet.sort_by_key(|&(cell, _)| {
-        let furthest = starts
-            .values()
-            .map(|&start| lateral_distance(start, cell))
-            .max()
-            .unwrap_or(0);
-        (furthest, lateral_distance(cell, centre), cell)
-    });
-    let exit = config.exit();
-    let (stair, changes) = feet
-        .into_iter()
-        .find_map(|(stair, index)| {
-            let mut keep = kept.clone();
-            keep.extend(flights[index].iter().copied());
-            let changes = clearing(&keep);
-            let mut cleared = world.clone();
-            cleared
-                .placements
-                .extend(changes.iter().map(|(&cell, &placement)| (cell, placement)));
-            cleared
-                .route_between(stair, exit)
-                .is_some()
-                .then_some((stair, changes))
-        })
-        .ok_or(OpeningError::NoStair)?;
-    physical
-        .apply_directed_change(changes)
-        .map_err(|_| OpeningError::Clearing)?;
-    for (&team, &start) in &starts {
-        physical
-            .place_team(team, start, stair)
-            .map_err(|_| OpeningError::Blocked(team))?;
-    }
-    Ok(OpeningFloor { stair, starts })
 }
 
 #[cfg(test)]

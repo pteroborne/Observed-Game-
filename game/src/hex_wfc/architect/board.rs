@@ -344,12 +344,19 @@ pub(super) fn draw_marks(
             continue;
         };
         if !placement.space.built() {
-            spawn(
-                &mut commands,
-                &board.plate,
-                plate.clone(),
-                Transform::from_translation(on_deck(cell, 0.0)),
-            );
+            // Outside an opening's hexagon is rock, not ground to build on: no plate.
+            let rock = rules.opening_hexagon.is_some_and(|(centre, radius)| {
+                cell.level == centre.level
+                    && observed_hex::lateral_distance(cell, centre) > u32::from(radius)
+            });
+            if !rock {
+                spawn(
+                    &mut commands,
+                    &board.plate,
+                    plate.clone(),
+                    Transform::from_translation(on_deck(cell, 0.0)),
+                );
+            }
             continue;
         }
         for (port, up, material) in [

@@ -10,7 +10,8 @@ use crate::ascent::session::{ASCENT_INPUT_VERSION, InputFrame};
 use crate::ascent::sim::{ArchitectCommand, CardKind, TeamId};
 use crate::hex_wfc::{HEX_INPUT_VERSION, HexBotDriver, HexInputFrame, HexMatchConfig, HexWfcMatch};
 
-/// A production facility of two teams of two, opened. Seed 2 is one both bot Architects
+/// A production facility of two teams of two, solved without the opening's pins and opened
+/// around the fairest stair it made (`plan::fairest`). Seed 2 is one both bot Architects
 /// finish a route on.
 fn opened() -> AscentMatch {
     let content = std::sync::Arc::new(crate::hex_wfc::HexMatchContent::from_runtime_catalog(
@@ -196,4 +197,192 @@ fn an_openings_first_hand_is_all_tiles() {
             hand.deck.hand
         );
     }
+}
+
+/// A production facility of two teams of two, solved with the opening's pins and opened
+/// as the lab's hexagon (`plan::hexagon`).
+fn opened_hexagon(seed: u64) -> AscentMatch {
+    opened_hexagon_of(seed, 2)
+}
+
+/// [`opened_hexagon`], for `teams` teams.
+fn opened_hexagon_of(seed: u64, teams: u8) -> AscentMatch {
+    let content = std::sync::Arc::new(crate::hex_wfc::HexMatchContent::from_runtime_catalog(
+        crate::hex_wfc::test_catalog().clone(),
+    ));
+    let config = HexMatchConfig {
+        teams,
+        members_per_team: 2,
+        guardian: true,
+        wfc: HexWfcConfig::arc_default(),
+    };
+    let pins = super::opening_pins(config.wfc);
+    let physical = HexWfcMatch::new_with_pins(seed, config, content, pins).expect("solves");
+    let seats = architect_seats(&physical, None);
+    AscentMatch::with_opening(physical, seed, seats).expect("an opening")
+}
+
+/// The lab's floor: a hexagon with each team in an opposite corner exactly as far from the
+/// stair, every wonder turned into the other half, power at the hub, a lobby in each
+/// corner, and nothing built outside it.
+#[test]
+fn a_hexagon_opening_faces_both_teams_with_the_same_floor() {
+    let game = opened_hexagon(1);
+    let floor = game.ascent().opening_floor().expect("an opening").clone();
+    let (centre, radius) = floor.hexagon.expect("the hexagon");
+    assert_eq!(radius, 8);
+    let facility = &game.physical().facility;
+    // The pinned hub, and the stair behind it.
+    assert!(matches!(
+        facility.placements[&floor.stair].archetype,
+        HexArchetype::Climb {
+            part: ClimbPart::Foot,
+            ..
+        }
+    ));
+    assert_eq!(lateral_distance(floor.stair, centre), 1);
+    // Opposite corners, the same distance from a stair neither can reach yet.
+    let starts: Vec<HexCoord> = floor.starts.values().copied().collect();
+    assert_eq!(starts.len(), 2);
+    assert_eq!(lateral_distance(starts[0], centre), u32::from(radius));
+    assert_eq!(lateral_distance(starts[1], centre), u32::from(radius));
+    let gaps = [TeamId(0), TeamId(1)].map(|team| game.rules().opening_gap(team));
+    assert!(gaps[0].is_some_and(|gap| gap > 0), "{gaps:?}");
+    assert_eq!(gaps[0], gaps[1]);
+    // Every wonder has its mirror, of the same kind, in the other team's half.
+    assert_eq!(floor.wonders.len(), 6);
+    assert_eq!(floor.lairs.len(), 2);
+    let turned = |cell: HexCoord| HexCoord {
+        q: 2 * centre.q - cell.q,
+        r: 2 * centre.r - cell.r,
+        level: 0,
+    };
+    for room in floor.wonders.iter().chain(&floor.lairs) {
+        let mirror = floor
+            .wonders
+            .iter()
+            .chain(&floor.lairs)
+            .find(|other| {
+                other.team != room.team
+                    && other.kind == room.kind
+                    && other.cells.contains(&turned(room.cells[0]))
+            })
+            .unwrap_or_else(|| panic!("no mirror for {room:?}"));
+        assert_eq!(mirror.cells.len(), room.cells.len());
+    }
+    // Power at the hub; a lobby in each team's corner.
+    assert_eq!(game.rules().economy.generators.get(&0), Some(&centre));
+    let prison = game.physical().prison.as_ref().expect("a prison");
+    assert_eq!(
+        prison.team_lobbies.values().copied().collect::<Vec<_>>(),
+        starts
+    );
+    // Nothing built outside the hexagon on floor one.
+    assert!(facility.placements.iter().all(|(cell, placement)| {
+        cell.level != 0
+            || !placement.space.built()
+            || lateral_distance(*cell, centre) <= u32::from(radius)
+    }));
+}
+
+/// Outside the hexagon is rock: no card builds there.
+#[test]
+fn nothing_is_built_outside_the_hexagon() {
+    let mut game = opened_hexagon(1);
+    let card = game
+        .ascent_mut()
+        .stage_card(
+            crate::ascent::facility::architect_seat(observed_core::TeamId(0)),
+            CardKind::Tile(crate::ascent::sim::TileShape::Corridor),
+        )
+        .expect("a corridor in the deck");
+    let outside = HexCoord {
+        q: 0,
+        r: 0,
+        level: 0,
+    };
+    let refusal = game.session().architect_refusal_when_ready(
+        crate::ascent::facility::architect_seat(observed_core::TeamId(0)),
+        ArchitectCommand::Play {
+            card,
+            target: outside,
+            rotation: 0,
+        },
+    );
+    assert_eq!(
+        refusal,
+        Some(crate::ascent::session::Refusal::Architect(
+            crate::ascent::sim::CommandRefusal::OutsideFloor
+        ))
+    );
+}
+
+/// The bots lay both routes across the hexagon and both teams climb.
+#[test]
+fn bots_lay_both_routes_across_the_hexagon() {
+    let mut game = opened_hexagon(1);
+    let mut driver = HexBotDriver::new();
+    for _ in 0..30 {
+        play(&mut game, &mut driver, 600);
+        let up = |team: u8| {
+            game.physical()
+                .players
+                .values()
+                .any(|player| player.team.0 == team && player.cell.level >= 1)
+        };
+        if up(0) && up(1) {
+            return;
+        }
+    }
+    panic!(
+        "gaps {:?}",
+        [TeamId(0), TeamId(1)].map(|team| game.rules().opening_gap(team))
+    );
+}
+
+/// A caught body comes back to its own team's corner, never to a lobby nearer the stair.
+#[test]
+fn a_rescued_body_comes_back_to_its_own_corner() {
+    let mut game = opened_hexagon(1);
+    let floor = game.ascent().opening_floor().expect("an opening").clone();
+    let caught = PlayerId(0);
+    let team = game.physical().players[&caught].team;
+    game.physical_mut().jail(caught);
+    // Its teammate stands in their corner, the team's lobby, and brings it out.
+    let mut driver = HexBotDriver::new();
+    for _ in 0..40 {
+        play(&mut game, &mut driver, 60);
+        let body = &game.physical().players[&caught];
+        if body.in_facility() {
+            assert_eq!(body.cell, floor.starts[&team]);
+            return;
+        }
+    }
+    panic!("never released");
+}
+
+/// A solo playtest's match is one team: it opens on the hexagon too, from the east corner,
+/// with the whole floor's rooms its own.
+#[test]
+fn one_team_opens_on_the_hexagon_from_the_east_corner() {
+    let game = opened_hexagon_of(1, 1);
+    let floor = game.ascent().opening_floor().expect("an opening");
+    let (centre, radius) = floor.hexagon.expect("the hexagon, for one team");
+    let start = floor.starts[&observed_core::TeamId(0)];
+    assert_eq!(
+        start,
+        HexCoord {
+            q: centre.q + radius,
+            ..centre
+        }
+    );
+    assert_eq!(floor.starts.len(), 1);
+    assert!(floor.wonders.iter().all(|room| room.team.0 == 0));
+    assert_eq!(floor.wonders.len(), 6);
+    // A freshly laid floor contradicts nothing.
+    assert!(
+        game.rules().contradictions.is_empty(),
+        "contradictions at {:?}",
+        game.rules().contradictions
+    );
 }

@@ -115,3 +115,45 @@ choice matter), 10, 11. Each step lands with its tests and the full gate.
 3. **Lair Guardians:** minor, so the kinetic tool answers a released lair.
 4. **Teams:** built for two first, opposite corners; the recipe still supports three.
 5. **The ring road:** off on floor one; a variant for later floors (Phase 2).
+
+## Progress
+
+### Steps 1 to 4: the floor (2026-10-12)
+
+Floor one now opens as the lab's hexagon (`observed_match::ascent::plan::hexagon`).
+
+- **The pinned stair holds.** On eight production seeds every solve with the opening's
+  pins succeeded, and every stair still reached the summit with floor one cleared (57 to
+  92 cells). Pinned solves take 1.2 to 2.5 seconds against about 0.25 to 1.7 before.
+  Clients solve on a worker; the dedicated server solves on its own thread, but it reads
+  the network before it checks for silent clients, so a long solve drops nobody.
+- **A hub instead of a two-doorway stair.** A real stair's foot has one entrance, so it
+  cannot face two teams as the lab's stair did. The pinned hub hall at the centre has a
+  doorway toward each team's corner and the stair's foot behind it, and is symmetric under
+  a half turn. Both teams race to the hub, then share the step into the stair.
+- **The floor's power generator stands at the hub**, the one cell both teams are equally
+  far from. The siting had put it in one team's corner. The three wonders a team owns
+  (generator, station, archive) are rooms whose rewards come in step 5.
+- **A lobby per team, at its corner** (`HexPrison::team_lobbies`). The shared lobby fell
+  back to the lattice's corner, now rock outside the hexagon, and a lobby at the hub would
+  have made getting caught a shortcut to the stair.
+- **Rooms keep clear** of the corners (4 cells) and the hub (3), and each team keeps a way
+  to the hub across open ground at most 3 cells longer than the straight line. A wonder
+  beside a corner boxed its team in against the hexagon's edge.
+- **Nothing is built outside the hexagon** (`CommandRefusal::OutsideFloor`), and the desk
+  draws no ground there.
+- **The bot learned two of the lab's lessons.** It never plays a tile that leaves an empty
+  cell beside it that no tile could fill: three of its own doorways facing one cell from
+  three sides in a row stalled a team for good. And it builds sideways, or a step away,
+  when nothing nearer fits: a wonder beside the hub left only sideways ways in.
+- **Measured** on six production seeds, two bot teams of two: both teams climb on four,
+  at 128 to 134 seconds; on one the second team takes 191 seconds. On the sixth both
+  routes open, then floor one's disturbance waves jail every Observer and the Rogue wins.
+  Floor one is now built over far more than before, so its waves come sooner. The Rogue's
+  debt and the lairs (steps 6 and 7) are the pressure meant to replace part of them.
+
+- **One team plays it too.** A solo playtest's match is one team: it starts in the east
+  corner, and the west half is the same floor turned, its rooms the team's own
+  ([the desk](../evidence/opening_2026_10_12/hexagon-desk.png)).
+
+Ascent input version 7, LAN protocol 21.

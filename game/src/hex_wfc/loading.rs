@@ -23,7 +23,7 @@ use bevy::{
 
 use crate::GameState;
 
-use super::launch::{PreparedHexLaunch, prepare};
+use super::launch::{PreparedHexLaunch, prepare_launch};
 
 #[path = "loading_diagnosis.rs"]
 mod diagnosis;
@@ -425,6 +425,7 @@ fn begin_request(
     install_panic_reporter();
     let request_id = request.request_id;
     let spec = request.spec;
+    let opening = request.rules == crate::play_setup::PlayRules::Ascent;
     info!(
         "hex facility preparation started (request {}, attempt {}, {}, seed {} {}, {}x{}x{} cells)",
         request_id.get(),
@@ -439,7 +440,8 @@ fn begin_request(
     let task = AsyncComputeTaskPool::get().spawn(async move {
         HexLaunchTaskResult {
             request_id,
-            prepared: guard_preparation(|| prepare(spec)),
+            // An Ascent match opens on floor one's hexagon, its stair pinned at the centre.
+            prepared: guard_preparation(|| prepare_launch(spec, opening)),
         }
     });
     commands.insert_resource(HexLaunchWorker { task });

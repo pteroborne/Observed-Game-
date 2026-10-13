@@ -51,7 +51,9 @@ use crate::protocol::WireIntent;
 /// Version 19: an Ascent match opens with floor one laid by the Architects
 /// (`observed_match::ascent::plan`), so the same launch makes a different match.
 /// Version 20: an unfinished opening route draws only tiles, so hands differ.
-pub const LAN_PROTOCOL_VERSION: u16 = 20;
+/// Version 21: an Ascent launch solves with its opening's pins (floor one's stair at the
+/// centre of a hexagon), so the same launch makes a different facility.
+pub const LAN_PROTOCOL_VERSION: u16 = 21;
 pub const DEFAULT_LAN_PORT: u16 = 47_624;
 pub const MAX_DATAGRAM: usize = 1_200;
 pub const INPUT_LEAD_TICKS: u64 = 3;

@@ -52,8 +52,32 @@ pub struct HexPrison {
     pub mazes: BTreeMap<TeamId, HexPrisonMaze>,
     /// How long a teammate has stood in the lobby while the team had someone jailed.
     pub lobby_hold: BTreeMap<TeamId, u16>,
+    /// A lobby of each team's own, where a match gives them one: an Ascent opening's corner
+    /// pockets (`ascent::plan`). A caught body comes back to its own corner, as in the
+    /// Opening Lab, rather than to a lobby that might be nearer the stair than it was.
+    /// Empty: every team shares `lobby`.
+    pub team_lobbies: BTreeMap<TeamId, HexCoord>,
     /// Each team's next maze, carved ahead of the catch that needs it (`carving`).
     next: BTreeMap<TeamId, carving::Carving>,
+}
+
+impl HexPrison {
+    /// Where `team`'s released bodies appear: its own lobby, or the shared one.
+    #[must_use]
+    pub fn anchor_for(&self, team: TeamId) -> HexCoord {
+        self.team_lobbies
+            .get(&team)
+            .copied()
+            .unwrap_or(self.lobby_anchor)
+    }
+
+    /// Whether `cell` is `team`'s lobby: its own, or the shared one.
+    #[must_use]
+    pub fn in_lobby_of(&self, team: TeamId, cell: HexCoord) -> bool {
+        self.team_lobbies
+            .get(&team)
+            .map_or_else(|| self.lobby.contains(&cell), |&own| own == cell)
+    }
 }
 
 /// One team's maze: a world of its own, drawn and collided like the facility.
@@ -126,6 +150,7 @@ impl HexPrison {
             lobby_anchor: tile,
             mazes: BTreeMap::new(),
             lobby_hold: BTreeMap::new(),
+            team_lobbies: BTreeMap::new(),
             next: BTreeMap::new(),
         }
     }
@@ -136,6 +161,10 @@ impl HexWfcMatch {
     /// through the whole facility loses it. Must be called before tick zero.
     pub fn send_catches_to_prison(&mut self) {
         assert_eq!(self.tick, 0, "a match has a prison from tick zero or never");
+        // Made already, with lobbies of the teams' own (`give_teams_lobbies`).
+        if self.prison.is_some() {
+            return;
+        }
         let mut prison = HexPrison::new(&self.facility);
         for &team in self.teams.keys() {
             prison.next.insert(
@@ -192,14 +221,27 @@ impl HexWfcMatch {
         self.push_prison_event(HexMatchEventKind::PlayerJailed, id, entry);
     }
 
-    /// Bring a jailed body out into the lobby.
+    /// Give each team a lobby of its own, at `lobbies`' cells, before the first tick: a
+    /// prison made here stands, and the rules read these as its lobby (`AscentRules::new`).
+    pub fn give_teams_lobbies(&mut self, lobbies: BTreeMap<TeamId, HexCoord>) {
+        self.send_catches_to_prison();
+        let prison = self.prison.as_mut().expect("just made");
+        prison.lobby = lobbies.values().copied().collect();
+        if let Some(&first) = lobbies.values().next() {
+            prison.lobby_anchor = first;
+        }
+        prison.team_lobbies = lobbies;
+    }
+
+    /// Bring a jailed body out into its team's lobby.
     fn release(&mut self, id: PlayerId, kind: HexMatchEventKind) {
         let prison = self.prison.as_ref().expect("only a prison match releases");
-        let anchor = prison.lobby_anchor;
+        let team = self.players[&id].team;
+        let anchor = prison.anchor_for(team);
         let crowd = self
             .players
             .values()
-            .filter(|player| player.in_facility() && prison.lobby.contains(&player.cell))
+            .filter(|player| player.in_facility() && prison.in_lobby_of(team, player.cell))
             .count();
         let position = spawn_in(
             &self.physics,
@@ -304,7 +346,7 @@ impl HexWfcMatch {
                 .map(|player| player.id)
                 .collect();
             let held = self.players.values().any(|player| {
-                player.team == team && player.in_facility() && prison.lobby.contains(&player.cell)
+                player.team == team && player.in_facility() && prison.in_lobby_of(team, player.cell)
             });
             let prison = self.prison.as_mut().expect("checked above");
             let hold = prison.lobby_hold.entry(team).or_default();

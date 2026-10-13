@@ -139,6 +139,7 @@ pub const fn refusal_tally(refusal: CommandRefusal) -> &'static str {
         CommandRefusal::InvalidThreshold => "no open edge",
         CommandRefusal::DoorAlreadyPresent => "already doored",
         CommandRefusal::GeneratorDoorway => "generator room",
+        CommandRefusal::OutsideFloor => "outside the floor",
         CommandRefusal::FixedStructure => "room or stair",
         CommandRefusal::Unbuildable => "no such tile",
         CommandRefusal::RogueOnly => "the Rogue's",
