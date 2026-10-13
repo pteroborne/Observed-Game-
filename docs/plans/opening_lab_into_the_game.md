@@ -106,12 +106,12 @@ choice matter), 10, 11. Each step lands with its tests and the full gate.
   production gates. Radius 12 (469 cells a floor) keeps the solver above the size where it
   stops solving.
 
-## Decisions before Phase 1
+## Decisions (Will, 2026-10-12)
 
-1. **Generators:** one per team's sector, as in the lab, or the game's single contested
-   generator per floor?
-2. **The Rogue's economy:** does the debt replace the bot Rogue's cooldown, or come on top
-   of it? Corrupted players keep their own hand either way.
-3. **Lair Guardians:** major or minor?
-4. **Teams in a production match:** two, or three (the hexagon's alternate corners)?
-5. **The ring road on floor one:** on, or a variant for later floors?
+1. **Generators:** one per team's sector, as in the lab. Each is a wonder whose claim cuts
+   that team's cooldown. Floor power works as today, lit by any of them.
+2. **The Rogue's economy:** the debt replaces the bot Rogue's tile plays. It keeps its own
+   clock for directives and sensors; corrupted players keep their own hand.
+3. **Lair Guardians:** minor, so the kinetic tool answers a released lair.
+4. **Teams:** built for two first, opposite corners; the recipe still supports three.
+5. **The ring road:** off on floor one; a variant for later floors (Phase 2).
