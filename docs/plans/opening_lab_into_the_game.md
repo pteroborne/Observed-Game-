@@ -241,7 +241,15 @@ Ascent input version 8, LAN protocol 22.
   tiles it owes the Rogue. At the Rogue board, a line shows what each team owes it.
 - **HUD.** A body hears when a wonder is claimed: what it gives its own Architect, or that
   the rival took one. It is warned when a lair on its floor lets its Guardian out.
+- **The key** names the new pieces: gold base for a wonder, red bar for a sealed lair,
+  red diamond for a Rogue tile ([the desk](../evidence/opening_2026_10_13/wonders-desk.png),
+  twenty seconds into the opening).
 - The fresh-tile rim is left for the playtest to ask for. The diamonds already show
   where the Rogue builds.
+- **Fixed on the way:** the desk capture showed a contradiction ring beside a wonder from
+  the first tick. The opening cleared the floor-two landing above every floor-one climb
+  it cut, but not above one it built a room or corner over: seed 1 stamped an archive
+  under a landing whose ramp then opened down onto its sealed ceiling. Those landings are
+  cleared now (`the_opening_floor_starts_without_a_contradiction`).
 
-Ascent input version 9, LAN protocol 23.
+Ascent input version 9, LAN protocol 24.

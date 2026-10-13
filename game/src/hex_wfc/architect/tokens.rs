@@ -13,8 +13,8 @@
 //! wonder stands on a wide base across its three cells: gold while any team may still
 //! claim it, green once the desk's own team has, grey once a rival has; on it a generator
 //! is a bolt, a station a cyan plinth, an archive a stack of pale leaves. A sealed lair is a
-//! red disc barred across, grey once its Guardian is out; and every tile the Rogue laid by
-//! debt carries a small red diamond, so its corridors read as its own.
+//! red disc with a dark bar across, grey once its Guardian is out; and every tile the Rogue
+//! laid by debt carries a small red diamond, so its corridors read as its own.
 //!
 //! Only where they are: the marks drawn from them are `board::draw_marks`'s, rebuilt with
 //! the rest of the floor's marks.
@@ -261,7 +261,7 @@ pub(super) fn tokens(
         }
     }
 
-    // An opening's lairs: a red disc barred across while sealed, grey once open.
+    // An opening's lairs: a red disc with a dark bar across while sealed, grey once open.
     for lair in rules.lairs.iter().filter(|lair| room_known(&lair.cells)) {
         let cells: Vec<HexCoord> = lair.cells.iter().copied().collect();
         let sealed = lair.released.is_none();
@@ -283,7 +283,7 @@ pub(super) fn tokens(
                 Vec3::new(5.2, 0.8, 0.8),
                 0.5,
                 std::f32::consts::FRAC_PI_4,
-                Role::Guardian,
+                Role::Background,
             ));
         }
     }

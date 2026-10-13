@@ -595,3 +595,18 @@ fn a_doorstep_no_tile_can_finish_is_not_the_way_in() {
     }
     assert!(!sim.opening_goal(stair).1.contains(&doorstep));
 }
+
+/// The opening's floor starts without a contradiction: no room or corner is stamped over a
+/// climb whose landing on floor two is left opening down onto it. Seed 1 put an archive
+/// under one, and its ring showed from the first tick.
+#[test]
+fn the_opening_floor_starts_without_a_contradiction() {
+    for seed in [1, 2] {
+        let mut game = opened_hexagon(seed);
+        let mut driver = HexBotDriver::new();
+        // Contradictions are counted when a tile is played: the bots' first, in a second.
+        play(&mut game, &mut driver, 60);
+        let contradictions: Vec<HexCoord> = game.rules().contradictions.iter().copied().collect();
+        assert!(contradictions.is_empty(), "seed {seed}: {contradictions:?}");
+    }
+}

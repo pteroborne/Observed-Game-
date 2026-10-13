@@ -197,7 +197,7 @@ pub(super) const fn reward(kind: WonderKind) -> &'static str {
 #[must_use]
 pub(super) fn rewards(claimed: &[WonderKind], owed: Option<u32>) -> String {
     let mut said = if claimed.is_empty() {
-        "REWARDS  none yet: walk an Observer into a wonder".to_owned()
+        "REWARDS  none yet".to_owned()
     } else {
         format!(
             "REWARDS  {}",
@@ -266,10 +266,7 @@ mod tests {
 
     #[test]
     fn the_rewards_line_names_each_claim_and_the_debt() {
-        assert_eq!(
-            rewards(&[], None),
-            "REWARDS  none yet: walk an Observer into a wonder"
-        );
+        assert_eq!(rewards(&[], None), "REWARDS  none yet");
         assert_eq!(
             rewards(&[WonderKind::Generator, WonderKind::Archive], Some(1)),
             "REWARDS  COOLDOWN 3/5  /  FREE DISCARDS\nROGUE IS OWED 1 TILE"

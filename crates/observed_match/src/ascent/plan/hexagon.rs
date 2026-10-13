@@ -295,9 +295,11 @@ pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, Openin
         }
     }
 
-    // Clear the rest of floor one, and the landings of the stairs that go with it. Floor
-    // one's rooms go from the facility's list with their cells, so nothing keeps a room
-    // (the prison's lobby among them) in open ground.
+    // Clear the rest of floor one, and the landings of the stairs that go with it: a climb
+    // cleared, or built over by a room or a corner, leaves a landing on floor two whose
+    // ramp opens down onto a sealed ceiling, a contradiction from the first tick (seed 1
+    // stamped an archive under one). Floor one's rooms go from the facility's list with
+    // their cells, so nothing keeps a room (the prison's lobby among them) in open ground.
     let world = &physical.facility;
     let mut changes: BTreeMap<HexCoord, HexPlacement> = world
         .placements
@@ -309,7 +311,7 @@ pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, Openin
         .collect();
     for (&cell, placement) in &world.placements {
         if cell.level == 0
-            && !taken.contains(&cell)
+            && (!taken.contains(&cell) || builds.contains_key(&cell))
             && matches!(placement.archetype, HexArchetype::Climb { .. })
         {
             let above = HexCoord { level: 1, ..cell };

@@ -56,7 +56,9 @@ use crate::protocol::WireIntent;
 /// Version 22: an opening's rewards, lairs and the Rogue's debt (Ascent input 8).
 /// Version 23: the Rogue's debt tiles fit their neighbours, and the bot Architect's
 /// opening route changes (Ascent input 9).
-pub const LAN_PROTOCOL_VERSION: u16 = 23;
+/// Version 24: an opening clears the floor-two landing of every floor-one climb its rooms
+/// build over, so the same launch makes a different facility.
+pub const LAN_PROTOCOL_VERSION: u16 = 24;
 pub const DEFAULT_LAN_PORT: u16 = 47_624;
 pub const MAX_DATAGRAM: usize = 1_200;
 pub const INPUT_LEAD_TICKS: u64 = 3;
