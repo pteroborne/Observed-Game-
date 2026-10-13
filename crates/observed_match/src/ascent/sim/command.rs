@@ -61,6 +61,8 @@ pub enum CommandRefusal {
     GeneratorDoorway,
     /// Outside floor one's hexagon, in a match that opened on one: rock.
     OutsideFloor,
+    /// A tile with its back to a doorway of a stair, or of an opening's hub.
+    WallsOffStair,
 }
 
 impl CommandRefusal {
@@ -86,6 +88,7 @@ impl CommandRefusal {
             Self::DoorAlreadyPresent => "a deployable door already owns that threshold",
             Self::GeneratorDoorway => "the generator room's doorways stay open to every team",
             Self::OutsideFloor => "that is solid rock, outside the floor",
+            Self::WallsOffStair => "it would wall off the way up: open a doorway onto the stair",
             Self::FixedStructure => "rooms and stairs are built whole and cannot be rewritten",
             Self::Unbuildable => "no authored tile has that shape",
             Self::RogueOnly => "only the Rogue directs the Guardians or installs sensors",

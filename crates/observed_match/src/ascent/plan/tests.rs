@@ -386,3 +386,51 @@ fn one_team_opens_on_the_hexagon_from_the_east_corner() {
         game.rules().contradictions
     );
 }
+
+/// Nobody caps the way up: a tile beside the hub must open onto the hub's doorway.
+#[test]
+fn no_tile_walls_off_the_hub() {
+    let mut game = opened_hexagon(1);
+    let (centre, _) = game
+        .ascent()
+        .opening_floor()
+        .expect("an opening")
+        .hexagon
+        .expect("hexagon");
+    let seat = crate::ascent::facility::architect_seat(observed_core::TeamId(0));
+    let card = game
+        .ascent_mut()
+        .stage_card(
+            seat,
+            CardKind::Tile(crate::ascent::sim::TileShape::Corridor),
+        )
+        .expect("a corridor");
+    let doorstep = HexCoord {
+        q: centre.q + 1,
+        ..centre
+    };
+    let refusal = |game: &AscentMatch, rotation: u8| {
+        game.session().architect_refusal_when_ready(
+            seat,
+            ArchitectCommand::Play {
+                card,
+                target: doorstep,
+                rotation,
+            },
+        )
+    };
+    // Turned north-west to south-east, its back is to the hub's east doorway.
+    assert_eq!(
+        refusal(&game, 1),
+        Some(crate::ascent::session::Refusal::Architect(
+            crate::ascent::sim::CommandRefusal::WallsOffStair
+        ))
+    );
+    // East to west, it opens onto the hub.
+    assert_ne!(
+        refusal(&game, 0),
+        Some(crate::ascent::session::Refusal::Architect(
+            crate::ascent::sim::CommandRefusal::WallsOffStair
+        ))
+    );
+}

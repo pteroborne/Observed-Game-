@@ -15,6 +15,7 @@ mod stability;
 pub use stability::{LabEvent, LabEventKind, RETRACTION_TICKS};
 mod cards;
 pub use cards::{Card, CardId, CardKind, Deck, District, TileShape};
+pub use wonders::{GENERATOR_COOLDOWN, Lair, Wonder};
 mod behavior;
 pub use behavior::{GuardianIntent, ObserverIntent};
 mod command;
@@ -33,6 +34,7 @@ mod loyal;
 mod opening;
 mod rogue;
 mod util;
+mod wonders;
 pub use embodied::{Embodiment, Place, linked_vertically};
 use util::{
     Prng, command_key, face_between, face_toward, key_face_from, lateral_face, threshold_touches,
@@ -265,6 +267,12 @@ pub struct ArchitectLab {
     pub opening_until: u64,
     /// Floor one's stair up, the goal an opening's routes are laid toward.
     pub opening_stair: Option<HexCoord>,
+    /// An opening's wonders, and who has claimed each (`wonders`).
+    pub wonders: Vec<Wonder>,
+    /// An opening's lairs, and the Guardian each has let out.
+    pub lairs: Vec<Lair>,
+    /// The kinds of wonder each team's Observers have claimed.
+    pub team_rewards: BTreeMap<TeamId, BTreeSet<crate::ascent::plan::WonderKind>>,
     /// Floor one's hexagon, its centre and radius, in a match that opened on one: nothing
     /// is built on floor one outside it (`CommandRefusal::OutsideFloor`).
     pub opening_hexagon: Option<(HexCoord, u16)>,
@@ -390,6 +398,9 @@ impl ArchitectLab {
             opening_until: 0,
             opening_stair: None,
             opening_hexagon: None,
+            wonders: Vec::new(),
+            lairs: Vec::new(),
+            team_rewards: BTreeMap::new(),
             traces: BTreeMap::new(),
             command_log: Vec::new(),
             economy,
@@ -720,6 +731,9 @@ impl ArchitectLab {
                     && observed_facility::hex_wfc::authored_hall(target, doors).is_none()
                 {
                     return Some(CommandRefusal::Unbuildable);
+                }
+                if self.walls_off_stair(target, doors) {
+                    return Some(CommandRefusal::WallsOffStair);
                 }
                 // A same-door play can still replace an initial physical kit.
                 // After its first rebuild, ordinary no-op plays remain refused.

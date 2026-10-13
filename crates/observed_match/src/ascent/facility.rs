@@ -230,6 +230,28 @@ impl AscentRules {
         sim.opening_until = super::plan::OPENING_TICKS;
         sim.opening_stair = Some(floor.stair);
         sim.opening_hexagon = floor.hexagon;
+        let team = |room: &super::plan::OpeningRoom| super::sim::TeamId(room.team.0);
+        sim.wonders = floor
+            .wonders
+            .iter()
+            .filter_map(|room| {
+                Some(super::sim::Wonder {
+                    kind: room.kind?,
+                    cells: room.cells.iter().copied().collect(),
+                    home: team(room),
+                    claimed_by: None,
+                })
+            })
+            .collect();
+        sim.lairs = floor
+            .lairs
+            .iter()
+            .map(|room| super::sim::Lair {
+                cells: room.cells.iter().copied().collect(),
+                home: team(room),
+                released: None,
+            })
+            .collect();
         // The first observation was made before the opening began: make it again, warding
         // nothing.
         sim.refresh_observation();

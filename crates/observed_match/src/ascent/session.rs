@@ -377,6 +377,16 @@ impl AscentSession {
         }
         self.sim.tick_with_observers(&observers);
         mark("rules_tick");
+        // An opening's wonders, claimed by the Observers standing in them, and its lairs,
+        // opened by the tiles built into them (`sim::wonders`).
+        for (team, kind) in self.sim.claim_wonders() {
+            if kind == crate::ascent::plan::WonderKind::Station
+                && let Some(hand) = self.hands.get_mut(&team)
+            {
+                hand.deck.grow_hand();
+            }
+        }
+        self.sim.open_lairs();
         self.requests.retain(|_, request| {
             self.sim.tick.saturating_sub(request.created_at) < REQUEST_LIFETIME_TICKS
         });
@@ -504,7 +514,7 @@ impl AscentSession {
 
     fn submit_loyal(&mut self, team: TeamId, command: ArchitectCommand) -> Result<(), Refusal> {
         self.in_team_context(team, Scope::Blueprint, |sim| {
-            sim.submit_for_faction(command, Some(team))
+            sim.submit_loyal(command, team)
         })
         .ok_or(Refusal::WrongRole)?
         .map_err(Refusal::Architect)
@@ -680,7 +690,7 @@ impl AscentSession {
             let decided = self.in_team_context(team, scope, |sim| {
                 let (command, trace) = sim.loyal_intent(team, &asked);
                 sim.traces.insert(format!("Architect {}", team.0), trace);
-                command.map(|command| sim.submit_for_faction(command, Some(team)))
+                command.map(|command| sim.submit_loyal(command, team))
             });
             debug_assert!(
                 !matches!(decided, Some(Some(Err(_)))),

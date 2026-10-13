@@ -157,3 +157,16 @@ Floor one now opens as the lab's hexagon (`observed_match::ascent::plan::hexagon
   ([the desk](../evidence/opening_2026_10_12/hexagon-desk.png)).
 
 Ascent input version 7, LAN protocol 21.
+
+### Steps 5, 6 and 8: rewards, lairs, the stair (2026-10-13)
+
+- **Rewards** (`ascent::sim::wonders`). An Active Observer standing in a wonder claims it
+  for its team; the first team in is the only one rewarded, and a team claims each kind
+  once. A generator cuts the cooldown its team's commands start to three fifths (180
+  ticks), a station deals the team's hand a sixth card at once and on every refill, an
+  archive makes its discards free. Applied where every loyal command is submitted, human
+  and bot alike (`ArchitectLab::submit_loyal`).
+- **Lairs.** A lair is sealed until an open doorway of a built cell meets one of its
+  doorways; then a minor Guardian is released into the facility at the lair.
+- **Nobody walls off the stair.** A tile with its back to an open doorway of a stair's
+  foot, or of an opening's hub, is refused (`CommandRefusal::WallsOffStair`).

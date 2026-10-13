@@ -237,6 +237,9 @@ pub struct Deck {
     /// How many of them, from the ground, a refill deals. A team's deck opens a district
     /// as its bodies reach that floor (design section 6); every other deck deals them all.
     reach: usize,
+    /// How many cards a refill tops the hand up to: [`HAND_SIZE`], and one more for a team
+    /// that has claimed a station (`sim::wonders`).
+    hand_size: usize,
 }
 
 impl Deck {
@@ -463,6 +466,7 @@ impl Deck {
             rng: Prng(seed ^ 0xA8C4_17EC_700D_0001),
             reach: reach.min(climb.len()),
             climb,
+            hand_size: HAND_SIZE,
         };
         deck.shuffle_draw();
         deck.refill();
@@ -613,7 +617,7 @@ impl Deck {
     /// Top the hand up from the end of the draw pile, passing over any card of a district
     /// not yet open; reshuffle the discard in when the pile holds none to deal.
     pub(crate) fn refill(&mut self) {
-        while self.hand.len() < HAND_SIZE {
+        while self.hand.len() < self.hand_size {
             let next = self.draw.iter().rposition(|card| self.dealt(card));
             if let Some(index) = next {
                 let card = self.draw.remove(index);
@@ -628,8 +632,14 @@ impl Deck {
         }
     }
 
+    /// One card more in every hand from now on, dealt at once: a claimed station.
+    pub(crate) fn grow_hand(&mut self) {
+        self.hand_size += 1;
+        self.refill();
+    }
+
     pub(crate) fn emergency_refill(&mut self) {
-        if self.hand.len() == HAND_SIZE {
+        if self.hand.len() == self.hand_size {
             self.discard.append(&mut self.hand);
         }
         self.refill();
