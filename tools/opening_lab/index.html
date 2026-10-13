@@ -98,6 +98,7 @@ th { color: var(--muted); font-weight: 500; }
       <span><i style="background:var(--cyan)"></i>station: bigger hand</span>
       <span><i style="background:var(--paper)"></i>archive: free discards</span>
       <span><i style="background:var(--red)"></i>Guardian, its lair (red rim), Rogue tiles</span>
+      <span><i style="background:#f4ead0"></i>light rim: a fresh tile, safe from the Rogue</span>
       <span>Keys: 1-5 card, Q/E or wheel turn, click place, X discard, Space pause, R new run</span>
     </div>
     <details class="rules" id="rules" open>
@@ -164,6 +165,8 @@ const KNOBS = [
   { id: "observers", label: "Observers per team", type: "range", min: 1, max: 3, step: 1, def: 2 },
   { id: "rewardRooms", label: "Reward rooms per team", type: "range", min: 0, max: 3, step: 1, def: 3 },
   { id: "plainRooms", label: "Plain rooms per team", type: "range", min: 0, max: 3, step: 1, def: 1 },
+  { id: "wonders", label: "Reward rooms are three-cell wonders", type: "check", def: true },
+  { id: "ring", label: "A corridor runs round the floor's edge (hexagon)", type: "check", def: false },
   { id: "rewards", label: "Rooms empower the Architect once reached", type: "check", def: true },
   { id: "contested", label: "The first team to reach a room claims it", type: "check", def: true },
   { id: "genBoost", label: "Generator: cooldown cut", type: "range", min: 0, max: 0.8, step: 0.05, def: 0.4 },
@@ -176,6 +179,7 @@ const KNOBS = [
   { id: "rogueRate", label: "Rogue tiles per open doorway a loyal play leaves", type: "range", min: 0, max: 2, step: 0.25, def: 1 },
   { id: "rogueWhen", label: "The Rogue builds", type: "select", options: [["cooldown", "When that team's cooldown ends"], ["now", "At once"]], def: "cooldown" },
   { id: "rogueOpening", label: "The Rogue builds during the opening", type: "check", def: true },
+  { id: "stale", label: "Rogue builds only beside tiles this many cooldowns old", type: "range", min: 0, max: 6, step: 1, def: 2 },
   { id: "rewriteRogue", label: "Loyal Architects may replace Rogue tiles", type: "check", def: true },
   { id: "handMode", label: "Cards", type: "select", options: [["hand", "Private hand"], ["market", "Shared face-up market"]], def: "hand" },
   { id: "handSize", label: "Hand / market size", type: "range", min: 3, max: 7, step: 1, def: 5 },
@@ -198,6 +202,8 @@ const PRESETS = {
   "Plain race": { rewardRooms: 0, plainRooms: 2, guardians: 0, rewards: false, rogue: false },
   "No Rogue": { rogue: false },
   "Gentle Rogue": { rogueRate: 0.5 },
+  "Ring road": { ring: true },
+  "Rogue on fresh tiles": { stale: 0 },
   "Three teams": { teams: "3", radius: 8 },
   "Secret objectives": { objectives: true },
   "Dark floor": { dark: true },
@@ -286,14 +292,31 @@ function newRun() {
   stair.type = "stair";
   sym.forEach(m => { stair.doors |= 1 << m.face(entrance); });
   S.stair = stair;
-  // Each team's corner, opening toward the centre by one doorway.
+  // The ring road: a corridor round the edge, each cell open to its two neighbours on it and
+  // one doorway inward, turned alike on every side so the floor stays symmetric.
+  const ringDoors = new Map();
+  if (hex && cfg.ring) {
+    const R = cfg.radius, ring = [];
+    for (let k = 0; k < 6; k++) for (let t = 0; t < R; t++) {
+      const q = DIRS[k][0] * R + DIRS[(k + 2) % 6][0] * t, r = DIRS[k][1] * R + DIRS[(k + 2) % 6][1] * t;
+      ring.push([cell(q, r), (k + 3) % 6]);
+    }
+    const onRing = new Set(ring.map(([c]) => c));
+    ring.forEach(([c, inward]) => {
+      let doors = 1 << inward;
+      for (let f = 0; f < 6; f++) if (onRing.has(neighbor(c, f))) doors |= 1 << f;
+      ringDoors.set(c, doors);
+      Object.assign(c, { type: "tile", doors, owner: null, ring: true });
+    });
+  }
+  // Each team's corner, opening toward the centre by one doorway (and onto the ring road).
   const corners = hex
     ? sym.map(m => { const [q, r] = m.cell([DIRS[0][0] * cfg.radius, DIRS[0][1] * cfg.radius]); return cell(q, r); })
     : [cell(0, 0), cell(S.cols - 1, S.rows - 1)].slice(0, teams);
   corners.forEach((c, team) => {
     let best = null;
     for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && (best === null || lateral(n, stair) < lateral(neighbor(c, best), stair))) best = f; }
-    Object.assign(c, { type: "start", doors: 1 << best, owner: team });
+    Object.assign(c, { type: "start", doors: ringDoors.get(c) ?? 1 << best, owner: team });
   });
   // Rooms: placed in team 0's sector and carried onto every other's, so each team faces the
   // same floor. Rewards first, in a fixed order, then plain rooms.
@@ -301,12 +324,18 @@ function newRun() {
   kinds.forEach((kind, k) => {
     for (let tries = 0; tries < 300; tries++) {
       const pick = [...S.cells.values()][Math.floor(rng() * S.cells.size)];
-      const size = 1 + Math.floor(rng() * 2);
+      // A wonder is three cells about a point, a doorway out of each; a small room one or
+      // two cells, two doorways.
+      const wonder = cfg.wonders && REWARDS[kind];
       const shape = [[pick.q, pick.r]];
-      if (size > 1) { const f = Math.floor(rng() * 6); shape.push([pick.q + DIRS[f][0], pick.r + DIRS[f][1]]); }
-      const outs = [];
-      shape.forEach(([q, r]) => { for (let f = 0; f < 6; f++) outs.push([q, r, f]); });
-      const doorA = outs[Math.floor(rng() * outs.length)], doorB = outs[Math.floor(rng() * outs.length)];
+      const f0 = Math.floor(rng() * 6);
+      if (wonder) shape.push([pick.q + DIRS[f0][0], pick.r + DIRS[f0][1]], [pick.q + DIRS[(f0 + 1) % 6][0], pick.r + DIRS[(f0 + 1) % 6][1]]);
+      else if (rng() < 0.5) shape.push([pick.q + DIRS[f0][0], pick.r + DIRS[f0][1]]);
+      const inShape = (q, r) => shape.some(([a, b]) => a === q && b === r);
+      const outward = ([q, r]) => [0, 1, 2, 3, 4, 5].filter(f => !inShape(q + DIRS[f][0], r + DIRS[f][1])).map(f => [q, r, f]);
+      const doors = wonder
+        ? shape.map(c => { const o = outward(c); return o[Math.floor(rng() * o.length)]; })
+        : [0, 1].map(() => { const o = shape.flatMap(outward); return o[Math.floor(rng() * o.length)]; });
       const copies = sym.map(m => shape.map(c => m.cell(c)));
       const all = copies.flat();
       const ok = all.every(([q, r]) => { const c = cell(q, r); return c && !built(c) && [...S.cells.values()].filter(built).every(b => lateral(b, c) >= 2) && lateral(c, stair) >= 2; })
@@ -318,7 +347,7 @@ function newRun() {
         const cells = group.map(([q, r]) => cell(q, r));
         cells.forEach(c => Object.assign(c, { type: "room", kind, doors: 0, room: id }));
         cells.forEach(c => { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && cells.includes(n)) c.doors |= 1 << f; } });
-        for (const [q, r, f] of [doorA, doorB]) {
+        for (const [q, r, f] of doors) {
           const [mq, mr] = m.cell([q, r]), mf = m.face(f), c = cell(mq, mr), n = neighbor(c, mf);
           if (n && !cells.includes(n)) c.doors |= 1 << mf;
         }
@@ -503,7 +532,7 @@ function play(team, index, c, rot) {
   if (!canAct(team) || !card || !card.shape) return "not now";
   const mask = turn(SHAPES[card.shape].mask, rot), why = refusal(c, mask, team);
   if (why) return why;
-  Object.assign(c, { type: "tile", doors: mask, owner: team, shape: card.shape });
+  Object.assign(c, { type: "tile", doors: mask, owner: team, shape: card.shape, builtAt: S.time });
   t.stats.plays++;
   // Every doorway the play leaves open onto empty ground is a tile owed to the Rogue.
   let open = 0;
@@ -554,10 +583,15 @@ function rogueTurn(team) {
   for (let i = 0; i < owed; i++) if (!rogueMove(team)) break;
 }
 function rogueBuild(c, mask) {
-  Object.assign(c, { type: "tile", doors: mask, owner: ROGUE, shape: null });
+  Object.assign(c, { type: "tile", doors: mask, owner: ROGUE, shape: null, builtAt: S.time });
   S.rogue.tiles++;
   touch(); noteRoutes();
 }
+// A loyal tile is fresh for `stale` cooldowns after it is laid, and the Rogue builds beside
+// none: it works on what a team left behind, never at the front it is building.
+const freshFor = () => cfg.stale * (cfg.mode === "turns" ? cfg.turnTime : cfg.cooldown);
+const fresh = c => c.type === "tile" && c.owner !== null && c.owner >= 0 && S.time - (c.builtAt ?? -Infinity) < freshFor();
+function freshBeside(c) { for (let f = 0; f < 6; f++) { const n = neighbor(c, f); if (n && fresh(n)) return true; } return false; }
 function rogueMove(victim) {
   const ground = teamGround(victim), front = frontier(ground);
   if (!front.size) return false;
@@ -571,7 +605,7 @@ function rogueMove(victim) {
     const net = walkable(lair.cells[0]);
     if ([...net].some(c => ground.has(c))) return;
     frontier(net).forEach(c => {
-      if (!near.has(c)) return;
+      if (!near.has(c) || freshBeside(c)) return;
       masks.forEach(mask => {
         if (refusal(c, mask, ROGUE)) return;
         let joins = false, opens = false, toward = false;
@@ -591,7 +625,7 @@ function rogueMove(victim) {
   // 2. A wrong turn: the cell the victim's route most needs, joined to it and leading away.
   const { dist } = distances(S.stair);
   front.forEach(c => {
-    if (!dist.has(c)) return;
+    if (!dist.has(c) || freshBeside(c)) return;
     masks.forEach(mask => {
       if (refusal(c, mask, ROGUE)) return;
       // Joined to the route's doorway, so it lengthens the route rather than capping it.
@@ -863,8 +897,12 @@ function draw() {
         ctx.beginPath(); ctx.arc(x, y, s * (fitsNow ? 0.22 : 0.12), 0, Math.PI * 2);
         ctx.fillStyle = fitsNow ? css("--green") : "#2f5a4b"; ctx.fill();
       }
+    } else if (c.type === "tile" && c.ring) {
+      drawTile(x, y, s, c.doors, "#1a2226", "#4d5c62");
     } else if (c.type === "tile") {
       drawTile(x, y, s, c.doors, teamFill(c.owner), teamColor(c.owner));
+      // Fresh: the Rogue cannot touch it yet.
+      if (cfg.rogue && fresh(c)) { hexPath(x, y, s * 0.94); ctx.strokeStyle = "#f4ead0"; ctx.lineWidth = 1.5; ctx.stroke(); }
       if (legal.has(c) && legal.get(c).includes(S.rot)) { hexPath(x, y, s * 0.9); ctx.strokeStyle = css("--green"); ctx.lineWidth = 1.5; ctx.stroke(); }
     } else if (c.type === "room") {
       const room = S.rooms[c.room];
