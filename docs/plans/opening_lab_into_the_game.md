@@ -1,0 +1,117 @@
+# From the Opening Lab to the game
+
+**Status:** plan, 2026-10-12. Source of the rules:
+[Architect Opening Lab](https://claude.ai/artifact/LYoodeznNcB2CdnDUEcNb4)
+(`tools/opening_lab/index.html`), tuned with Will across three sessions. Background:
+[the 2026-10-10 playtest](../playtests/2026-10-10-solo-playtest.md), "Pacing" and
+"Experiment A".
+
+Will, after the lab: "lots of opportunities for strategic play, and a lot of good
+understandable knobs". The lab plays one floor as a board. This plan carries its rules
+into the game: floor one first, without touching the solver, then every floor.
+
+## What the lab established
+
+Each rule, its lab default, and where the game stands today.
+
+| Rule | Lab default | The game today |
+|---|---|---|
+| Hexagon floor: equal corners, 2 or 3 teams in opposite or alternate corners | radius 7 | parallelogram lattice; the opening keeps one corner per team |
+| Stair at the centre, a doorway turned toward each team | on | the fairest generated stair that still reaches the summit |
+| Everything mirrored round the board, so each team faces the same floor | on | generated rooms, unmirrored |
+| Wonders: three-cell reward rooms, a doorway out of each cell | 3 per team | the Cistern and other wonders exist as cards only |
+| A team's Observers reaching a room empower its Architect: generator cuts the cooldown 40 %, station adds a card to the hand, archive makes discards free; the first team there claims it | on | no rewards; one contested generator per floor powers it |
+| Lairs: sealed rooms that release a Guardian when a tile joins their doorway | 1 per team | Guardians come from the Tumbler, waves and directives |
+| Nobody walks through a Guardian; Observers freeze one on their cell or the cell they face | on | freeze by sight exists |
+| The Rogue is owed a tile for each doorway a loyal play leaves open, and builds them when that team's cooldown ends | 1 per doorway | the Rogue has its own hand and cooldown |
+| The Rogue builds only beside loyal tiles at least 2 cooldowns old: lair corridors first, wrong turns second | 2 cooldowns | no freshness |
+| Loyal Architects may rebuild Rogue tiles | on | any unwatched tile is already mutable |
+| Nobody walls off a doorway of the stair | on | no such rule |
+| Doorway mismatches allowed | on | contradictions are play |
+| Opening hand and draws are tiles while the route is unfinished | on | done (2026-10-10) |
+| Ring road round the edge | off (preset) | none |
+
+What the lab found along the way, so the game does not rediscover it:
+
+- A corner pocket with two doorways can trap the first tile; one doorway, toward the centre.
+- Observers waiting at the end of a route freeze the cells it needs next; they stand back.
+- Strict doorway matching deadlocks the cells in front of a shared stair.
+- A Rogue that may cap doorways, or wall off the stair, ends the game for everyone.
+- A Rogue that builds on fresh tiles snowballs: rebuilding its tiles opens doorways, which
+  owe it more. The stale rule fixed this at the full rate.
+- Route distance must pass through anything built and linked (a rival's corridor, the
+  Rogue's, a room), or a ring of tiles reads as a wall.
+- The ring road joins every corner, so the first route to the stair is everyone's.
+
+## Phase 1: floor one, as the lab plays it
+
+No solver rewrite. Floor one is already cleared and rebuilt by the opening
+(`observed_match::ascent::plan`); it gains the lab's layout and rules.
+
+1. **A floor recipe.** `FloorRecipe { radius, teams, wonders, lairs, plain rooms, ring }`,
+   seeded, with the lab's mirrored layout computed in axial coordinates around the
+   hexagon's centre. A port of the lab's `newRun`, with its tests: every team's start the
+   same distance from the stair, every room mirrored.
+2. **A hexagon inside today's lattice.** A radius-8 hexagon (217 cells) fits in the 24 by
+   17 lattice. Cells outside it are rock on floor one, and a new refusal keeps them that
+   way.
+3. **The centre stair, pinned.** Pin a climb composition at the hexagon's centre at solve
+   time (`PinIntent::Archetype` on its foot, flight and landing), so the solver builds floor
+   two to meet it. This replaces the fairest-stair search, which exists because a stair
+   chosen after the solve can land in a region of floor two with no way on. One
+   pin may not satisfy every seed: `diagnose_pins` says when, and the search stays as the
+   fallback.
+4. **Stamp the rooms.** Wonders from the authored three-hex compositions (the Cistern's
+   triad is the lab's wonder), lairs and plain rooms as small sealed blueprints, corners as
+   one-doorway pockets, the optional ring road from authored halls. All by directed
+   placement at the opening, the way the clearing works today.
+5. **Rewards.** Rules state for claimed rooms; an Observer entering a wonder claims it for
+   its team. Team modifiers on the loyal hand: a cooldown multiplier, a hand size, a free
+   discard. The deck's refill takes the hand size from the team.
+6. **Lairs.** A lair's doorway joined by any tile releases its Guardian into the facility
+   (`release_guardian`). Bodies may not pass a Guardian (the physical match decides how:
+   collision, or the route planner refusing its cell).
+7. **The Rogue's debt.** A built tick for every cell the rules rewrite; the debt counted per
+   loyal play; the bot Rogue's lab heuristics (lair corridor, then wrong turn, only beside
+   stale tiles). Rebuilding Rogue tiles needs nothing new.
+8. **Two rules for everyone.** No tile walls off a doorway of the stair; mismatches stay
+   allowed.
+9. **Bots.** Port the lab's bot: distance through anything built and linked, rebuilding
+   Rogue tiles in its way, a detour budget for wonders, staying out of lairs, fewer open
+   doorways when there is a Rogue.
+10. **Presentation.** On the desk: wonder and lair tokens, claimed rewards by team colour,
+    the fresh-tile rim, the Rogue's debt, the team's rewards in the side panel. For a body:
+    rewards claimed, and a warning when a lair opens.
+11. **Acceptance.** The lab's bot-against-bot numbers are the bar: on production seeds,
+    routes open between about 40 and 100 seconds, every seed finishes at the full Rogue
+    rate, and mirrored teams finish within seconds of each other. Then a solo playtest,
+    and a LAN one if a friend is free. Ascent input and LAN protocol versions move.
+
+Order: 1-4 (the floor), 8, 9 (bots on the new floor), 5, 6, 7 (the rules that make route
+choice matter), 10, 11. Each step lands with its tests and the full gate.
+
+## Phase 2: every floor
+
+- **Floor recipes per floor.** The lab's presets as floor identities: inner rings, a ring
+  road, wonder counts, lair counts, varied by height.
+- **Fairness above floor one.** Teams arrive by the stair, not from corners, and at
+  different times. That needs its own model (an arrival plaza, stairs offset by team, or
+  every team building toward its own stair), prototyped in the lab first as an "upper
+  floor" mode.
+- **Build one floor ahead** (Experiment B of the pacing work): the Architects lay floor
+  N+1 while their Observers play floor N.
+- **A hexagon lattice in the solver.** A shaped `HexGridSize::contains`, which every
+  neighbour lookup already passes through; spawn and exit; the 7 edge tests (open air among
+  them); the desk's framing; the shape in the LAN launch; every pinned digest re-pinned; the
+  production gates. Radius 12 (469 cells a floor) keeps the solver above the size where it
+  stops solving.
+
+## Decisions before Phase 1
+
+1. **Generators:** one per team's sector, as in the lab, or the game's single contested
+   generator per floor?
+2. **The Rogue's economy:** does the debt replace the bot Rogue's cooldown, or come on top
+   of it? Corrupted players keep their own hand either way.
+3. **Lair Guardians:** major or minor?
+4. **Teams in a production match:** two, or three (the hexagon's alternate corners)?
+5. **The ring road on floor one:** on, or a variant for later floors?
