@@ -60,6 +60,21 @@ impl ArchitectLab {
         team: TeamId,
     ) -> Result<(), CommandRefusal> {
         self.submit_for_faction(command, Some(team))?;
+        // A tile owes the Rogue its open doorways (`rogue_debt`), and a rebuilt Rogue tile
+        // is the team's now.
+        if let ArchitectCommand::Play { target, .. } = command
+            && let Some(placement) = self.world.placements.get(&target).copied()
+            && placement.space.built()
+            && matches!(
+                placement.archetype,
+                observed_facility::hex_wfc::HexArchetype::Straight
+                    | observed_facility::hex_wfc::HexArchetype::Corner
+                    | observed_facility::hex_wfc::HexArchetype::Junction
+            )
+        {
+            self.rogue_tiles.remove(&target);
+            self.owe_rogue(team, placement);
+        }
         if self.cooldown == ARCHITECT_COOLDOWN_TICKS {
             if matches!(command, ArchitectCommand::Discard { .. })
                 && self.has_reward(team, WonderKind::Archive)

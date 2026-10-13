@@ -42,7 +42,9 @@ enum Scope {
 /// Version 7: floor one opens as the Opening Lab's hexagon (`plan::hexagon`): nothing is
 /// built outside it, each team has a lobby in its corner, and the bot keeps the cells
 /// beside its plays fillable and builds sideways round what is in its way.
-pub const ASCENT_INPUT_VERSION: u16 = 7;
+/// Version 8: an opening's wonders reward the team that claims them, its lairs release
+/// minors, nobody walls off the stair, and the bot Rogue lays tiles by debt there.
+pub const ASCENT_INPUT_VERSION: u16 = 8;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;
@@ -372,8 +374,18 @@ impl AscentSession {
         self.run_bot_architects();
         mark("loyal_architects");
         self.keep_opening_hands_tiled();
+        // A team's cooldown ending pays what it owes the Rogue (`sim::rogue_debt`).
+        let ready: Vec<TeamId> = self
+            .hands
+            .iter()
+            .filter(|(_, hand)| hand.cooldown == 1)
+            .map(|(&team, _)| team)
+            .collect();
         for hand in self.hands.values_mut().chain(self.rogue_hands.values_mut()) {
             hand.cooldown = hand.cooldown.saturating_sub(1);
+        }
+        for team in ready {
+            self.sim.pay_rogue(team);
         }
         self.sim.tick_with_observers(&observers);
         mark("rules_tick");

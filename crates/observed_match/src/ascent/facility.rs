@@ -275,6 +275,12 @@ impl AscentRules {
         });
     }
 
+    /// The rules' state, to stage something in a test.
+    #[cfg(test)]
+    pub(crate) fn sim_mut(&mut self) -> &mut super::sim::ArchitectLab {
+        &mut self.session.sim
+    }
+
     /// What the opening laid out on floor one, in a match that had one.
     #[must_use]
     pub const fn opening_floor(&self) -> Option<&super::plan::OpeningFloor> {

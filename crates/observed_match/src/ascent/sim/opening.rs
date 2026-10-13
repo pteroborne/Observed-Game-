@@ -18,7 +18,7 @@ impl ArchitectLab {
     /// What a route joins to reach floor one's stair: every cell walkable from the stair on
     /// its floor (a rival's finished route among them), and the unbuilt ground their
     /// doorways open onto, which is where the joining tile goes.
-    fn opening_goal(&self, stair: HexCoord) -> (BTreeSet<HexCoord>, BTreeSet<HexCoord>) {
+    pub(super) fn opening_goal(&self, stair: HexCoord) -> (BTreeSet<HexCoord>, BTreeSet<HexCoord>) {
         let grid = self.world.config.grid();
         let network = self.floor_ground(vec![stair]);
         let doorsteps: BTreeSet<HexCoord> = network
@@ -30,12 +30,7 @@ impl ArchitectLab {
                     .filter(move |&face| here.is_open(face))
                     .filter_map(move |face| grid.neighbor(cell, face))
             })
-            .filter(|next| {
-                self.world
-                    .placements
-                    .get(next)
-                    .is_some_and(|placement| !placement.space.built())
-            })
+            .filter(|next| self.buildable(*next))
             .collect();
         (network, doorsteps)
     }
@@ -45,7 +40,10 @@ impl ArchitectLab {
     /// across open ground alone. A route that heads straight for the stair can run into a
     /// room or its own dead end; counted this way, the nearest ground is the ground a route
     /// can actually be laid across.
-    fn build_distances(&self, doorsteps: &BTreeSet<HexCoord>) -> BTreeMap<HexCoord, u32> {
+    pub(super) fn build_distances(
+        &self,
+        doorsteps: &BTreeSet<HexCoord>,
+    ) -> BTreeMap<HexCoord, u32> {
         let grid = self.world.config.grid();
         let mut distance: BTreeMap<HexCoord, u32> =
             doorsteps.iter().map(|&cell| (cell, 0)).collect();
@@ -54,11 +52,7 @@ impl ArchitectLab {
             let next_distance = distance[&cell] + 1;
             for face in HexFace::LATERAL {
                 if let Some(next) = grid.neighbor(cell, face)
-                    && self
-                        .world
-                        .placements
-                        .get(&next)
-                        .is_some_and(|placement| !placement.space.built())
+                    && self.buildable(next)
                     && !distance.contains_key(&next)
                 {
                     distance.insert(next, next_distance);
@@ -70,7 +64,7 @@ impl ArchitectLab {
     }
 
     /// The unbuilt cells `ground`'s doorways open onto: where a tile can join it.
-    fn frontier(&self, ground: &BTreeSet<HexCoord>) -> BTreeSet<HexCoord> {
+    pub(super) fn frontier(&self, ground: &BTreeSet<HexCoord>) -> BTreeSet<HexCoord> {
         let grid = self.world.config.grid();
         ground
             .iter()
@@ -81,13 +75,20 @@ impl ArchitectLab {
                     .filter(move |&face| here.is_open(face))
                     .filter_map(move |face| grid.neighbor(cell, face))
             })
-            .filter(|cell| {
-                self.world
-                    .placements
-                    .get(cell)
-                    .is_some_and(|placement| !placement.space.built())
-            })
+            .filter(|cell| !ground.contains(cell) && self.buildable(*cell))
             .collect()
+    }
+
+    /// Whether a route can be laid across `cell`: open ground, or a tile the Rogue laid by
+    /// debt, which a loyal Architect may build over (the Opening Lab: a bot that cannot
+    /// reads the Rogue's corridors as walls, and stalls behind them).
+    pub(super) fn buildable(&self, cell: HexCoord) -> bool {
+        self.rogue_tiles.contains(&cell)
+            || self
+                .world
+                .placements
+                .get(&cell)
+                .is_some_and(|placement| !placement.space.built())
     }
 
     /// How many tiles `team`'s route is short of the opening's stair, across open ground.
@@ -167,15 +168,18 @@ impl ArchitectLab {
         })
     }
 
-    /// Whether `play` leaves every empty cell beside it fillable (`fillable`).
+    /// Whether `play` leaves every empty cell beside it in the floor fillable (`fillable`).
+    /// Rock outside an opening's hexagon is never filled, so never asked.
     fn leaves_fillable(&self, play: &HexPlacement) -> bool {
         let grid = self.world.config.grid();
         HexFace::LATERAL.into_iter().all(|face| {
             grid.neighbor(play.coord, face).is_none_or(|next| {
-                self.world
-                    .placements
-                    .get(&next)
-                    .is_some_and(|placement| placement.space.built())
+                self.outside_opening(next)
+                    || self
+                        .world
+                        .placements
+                        .get(&next)
+                        .is_some_and(|placement| placement.space.built())
                     || self.fillable(next, play)
             })
         })
@@ -184,7 +188,7 @@ impl ArchitectLab {
     /// The cells walkable from `from` without leaving their floor: what a team on an
     /// opening's floor can reach. Kept to the floor so the question costs a floor's walk,
     /// not the whole building's.
-    fn floor_ground(&self, from: Vec<HexCoord>) -> BTreeSet<HexCoord> {
+    pub(super) fn floor_ground(&self, from: Vec<HexCoord>) -> BTreeSet<HexCoord> {
         let mut ground: BTreeSet<HexCoord> = from.iter().copied().collect();
         let mut open = from;
         while let Some(cell) = open.pop() {

@@ -15,6 +15,7 @@ mod stability;
 pub use stability::{LabEvent, LabEventKind, RETRACTION_TICKS};
 mod cards;
 pub use cards::{Card, CardId, CardKind, Deck, District, TileShape};
+pub use rogue_debt::STALE_COOLDOWNS;
 pub use wonders::{GENERATOR_COOLDOWN, Lair, Wonder};
 mod behavior;
 pub use behavior::{GuardianIntent, ObserverIntent};
@@ -33,6 +34,7 @@ mod instability;
 mod loyal;
 mod opening;
 mod rogue;
+mod rogue_debt;
 mod util;
 mod wonders;
 pub use embodied::{Embodiment, Place, linked_vertically};
@@ -271,6 +273,13 @@ pub struct ArchitectLab {
     pub wonders: Vec<Wonder>,
     /// An opening's lairs, and the Guardian each has let out.
     pub lairs: Vec<Lair>,
+    /// When each cell was last built by a loyal play, and by which team: the Rogue builds
+    /// beside no loyal tile younger than [`STALE_COOLDOWNS`] cooldowns (`rogue_debt`).
+    pub built_at: BTreeMap<HexCoord, (TeamId, u64)>,
+    /// The tiles each team owes the Rogue, for the doorways its plays left open.
+    pub rogue_debt: BTreeMap<TeamId, u32>,
+    /// The tiles the Rogue has laid by debt, and still stand.
+    pub rogue_tiles: BTreeSet<HexCoord>,
     /// The kinds of wonder each team's Observers have claimed.
     pub team_rewards: BTreeMap<TeamId, BTreeSet<crate::ascent::plan::WonderKind>>,
     /// Floor one's hexagon, its centre and radius, in a match that opened on one: nothing
@@ -400,6 +409,9 @@ impl ArchitectLab {
             opening_hexagon: None,
             wonders: Vec::new(),
             lairs: Vec::new(),
+            built_at: BTreeMap::new(),
+            rogue_debt: BTreeMap::new(),
+            rogue_tiles: BTreeSet::new(),
             team_rewards: BTreeMap::new(),
             traces: BTreeMap::new(),
             command_log: Vec::new(),

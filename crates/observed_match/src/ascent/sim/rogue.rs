@@ -93,8 +93,11 @@ impl ArchitectLab {
         // The candidates are all beside prey, so each is judged against the prey it is
         // beside: a join to a far Observer's short search would be no join at all.
         let key = |command: &ArchitectCommand| command_key(*command);
+        // On an opening's floor the Rogue lays tiles only by debt (`rogue_debt`).
+        let by_debt = self.rogue_by_debt();
         let closer = candidates
             .iter()
+            .filter(|_| !by_debt)
             .filter(|(_, changes)| changes.len() == 1)
             .map(|(command, changes)| {
                 let route = from_prey
@@ -121,6 +124,7 @@ impl ArchitectLab {
         // cells beside it are in its sight, so no nearer bound would leave a play.
         let undermine = candidates
             .iter()
+            .filter(|_| !by_debt)
             .filter_map(|(command, changes)| {
                 let ArchitectCommand::Play { target, .. } = *command else {
                     return None;

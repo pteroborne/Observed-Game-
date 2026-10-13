@@ -170,3 +170,30 @@ Ascent input version 7, LAN protocol 21.
   doorways; then a minor Guardian is released into the facility at the lair.
 - **Nobody walls off the stair.** A tile with its back to an open doorway of a stair's
   foot, or of an opening's hub, is refused (`CommandRefusal::WallsOffStair`).
+
+### Step 7: the Rogue's debt (2026-10-13)
+
+- **The debt** (`ascent::sim::rogue_debt`). On an opening's floor every loyal tile owes the
+  Rogue a tile for each doorway it leaves open onto open ground, and the Rogue lays what a
+  team owes when that team's cooldown ends: first a corridor from a sealed lair toward the
+  team's route, opened into it; then a wrong turn, joined to the route and leading away.
+  Never beside a loyal tile younger than two cooldowns, never walling off the stair. The
+  bot Rogue's own tile plays ("close the hunt", "undermine") are off on that floor; its
+  directives, sensors and surges are not.
+- **The opening owes nothing.** First built, it let the Rogue start with 20 to 40 tiles
+  owed from both teams' planning, open both lairs as the Observers were released, and jail
+  every one: the Rogue won four of six production seeds, the earliest at 93 seconds, and on
+  the other two no route ever finished. In the lab a Guardian rarely caught anyone; in the
+  game a minor's catch jails. Planning plays now owe nothing, as they raise no pressure.
+- **The bot builds over Rogue tiles.** Its route distance and frontier count a Rogue tile as
+  ground (the lab: a bot that cannot reads the Rogue's corridors as walls).
+- **Fixed on the way:** the bot's fillability look-ahead counted the rock outside the
+  hexagon as cells to fill, so it refused every play beside the hexagon's edge.
+- **Measured** (`opening_balance_on_production_seeds`): with the opening owing nothing,
+  both teams climb on five of six seeds at 129 to 139 seconds, and on the sixth one team
+  wins the match. The bots finish their routes within about forty seconds of the opening's
+  end, before much is owed and while their tiles are fresh, so the Rogue lays nothing on
+  floor one against them. A slower, more open route (a human's) owes more and stays stale
+  longer: that is the playtest's question.
+
+Ascent input version 8, LAN protocol 22.

@@ -32,6 +32,9 @@ fn opened() -> AscentMatch {
 fn play(game: &mut AscentMatch, driver: &mut HexBotDriver, ticks: u64) {
     let players: Vec<PlayerId> = game.physical().players.keys().copied().collect();
     for _ in 0..ticks {
+        if game.rules().outcome != crate::ascent::sim::MatchOutcome::Running {
+            return;
+        }
         let tick = game.rules().tick + 1;
         let commands = players
             .iter()
@@ -433,4 +436,115 @@ fn no_tile_walls_off_the_hub() {
             crate::ascent::sim::CommandRefusal::WallsOffStair
         ))
     );
+}
+
+/// With the Rogue building by debt and the lairs sealed, both teams still climb off the
+/// opening's floor.
+#[test]
+fn the_floor_stays_finishable_under_the_rogue() {
+    let mut game = opened_hexagon(1);
+    let mut driver = HexBotDriver::new();
+    let up = |game: &AscentMatch, team: u8| {
+        game.physical()
+            .players
+            .values()
+            .any(|player| player.team.0 == team && player.cell.level >= 1)
+    };
+    let mut climbed = [false; 2];
+    for _ in 0..36 {
+        play(&mut game, &mut driver, 600);
+        for (team, done) in climbed.iter_mut().enumerate() {
+            *done |= up(&game, u8::try_from(team).unwrap());
+        }
+        if climbed == [true; 2] || game.rules().outcome != crate::ascent::sim::MatchOutcome::Running
+        {
+            break;
+        }
+    }
+    assert_eq!(
+        climbed,
+        [true; 2],
+        "outcome {:?}, gaps {:?}, Rogue tiles {}",
+        game.rules().outcome,
+        [TeamId(0), TeamId(1)].map(|team| game.rules().opening_gap(team)),
+        game.rules().rogue_tiles.len()
+    );
+}
+
+/// Owed tiles, with stale ground to lay them on, the Rogue lays them: first a corridor
+/// from a sealed lair toward the team, every tile joined to something built.
+#[test]
+fn the_rogue_lays_what_it_is_owed() {
+    let mut game = opened_hexagon(1);
+    let mut driver = HexBotDriver::new();
+    play(&mut game, &mut driver, 600);
+    let sim = game.ascent_mut().sim_mut();
+    // Every loyal tile stale; the east team owes three.
+    sim.built_at.clear();
+    sim.rogue_debt.insert(TeamId(0), 3);
+    sim.pay_rogue(TeamId(0));
+    assert!(!sim.rogue_tiles.is_empty(), "nothing laid");
+    assert!(!sim.rogue_debt.contains_key(&TeamId(0)), "the debt is paid");
+    let grid = sim.world.config.grid();
+    for &cell in &sim.rogue_tiles {
+        let placement = sim.world.placements[&cell];
+        assert!(placement.space.built());
+        assert!(observed_hex::HexFace::LATERAL.into_iter().any(|face| {
+            placement.is_open(face)
+                && grid.neighbor(cell, face).is_some_and(|next| {
+                    sim.world
+                        .placements
+                        .get(&next)
+                        .is_some_and(|o| o.space.built() && o.is_open(face.opposite()))
+                })
+        }));
+    }
+}
+
+/// The opening's balance on six production seeds, two bot teams of two: when each team
+/// first climbs, the outcome, the Rogue's tiles, the lairs opened, the minors about, the
+/// jailed, the rewards claimed. Evidence for tuning the Opening Lab's rules in the game.
+#[test]
+#[ignore = "about a minute of production matches; prints the opening's balance, asserts nothing. cargo dev-test-all"]
+fn opening_balance_on_production_seeds() {
+    for seed in 1u64..=6 {
+        let mut game = opened_hexagon(seed);
+        let mut driver = HexBotDriver::new();
+        let mut first_up = [None, None];
+        for _ in 0..(8 * 60) {
+            play(&mut game, &mut driver, 60);
+            for p in game.physical().players.values() {
+                let t = usize::from(p.team.0);
+                if p.cell.level >= 1 && first_up[t].is_none() {
+                    first_up[t] = Some(game.rules().tick / 60);
+                }
+            }
+            if game.rules().outcome != crate::ascent::sim::MatchOutcome::Running
+                || first_up.iter().all(Option::is_some)
+            {
+                break;
+            }
+        }
+        let r = game.rules();
+        let minors = r
+            .guardians
+            .values()
+            .filter(|g| g.kind == crate::ascent::economy::GuardianKind::Minor)
+            .count();
+        let lairs = r.lairs.iter().filter(|l| l.released.is_some()).count();
+        let rewards: Vec<_> = r.team_rewards.iter().map(|(t, k)| (t.0, k.len())).collect();
+        let jailed = game
+            .physical()
+            .players
+            .values()
+            .filter(|p| p.place == crate::hex_wfc::HexBodyPlace::Prison)
+            .count();
+        eprintln!(
+            "seed {seed}: {:?} at {} s; first up {first_up:?}; Rogue tiles {}; lairs open {lairs}; minors {minors}; jailed {jailed}; rewards {rewards:?}; disturbance f1 {}",
+            r.outcome,
+            r.tick / 60,
+            r.rogue_tiles.len(),
+            r.economy.disturbance(0)
+        );
+    }
 }
