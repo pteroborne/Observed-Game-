@@ -93,7 +93,9 @@ impl ArchitectLab {
 
     /// Where the Rogue may put a tile at all: open ground (or a tile of its own) in the
     /// floor, unwatched, unoccupied, unanchored, beside no fresh loyal tile, walling off no
-    /// stair, and opening onto nothing outside the floor.
+    /// stair, opening onto nothing outside the floor, and meeting every built neighbour
+    /// doorway for doorway. A mismatch is a contradiction, which retracts the loyal tiles
+    /// around it one after another: the Rogue lengthens a route, it does not unbuild it.
     fn rogue_may_build(&self, placement: &HexPlacement) -> bool {
         let cell = placement.coord;
         let grid = self.world.config.grid();
@@ -108,6 +110,7 @@ impl ArchitectLab {
             && !self.prison_core.contains(&cell)
             && !self.fresh_beside(cell)
             && !self.walls_off_stair(cell, placement.doors)
+            && self.mismatches_around(&[*placement]).1 == 0
             && HexFace::LATERAL.into_iter().all(|face| {
                 !placement.is_open(face)
                     || grid

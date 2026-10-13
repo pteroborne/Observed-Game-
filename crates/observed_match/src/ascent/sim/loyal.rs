@@ -69,7 +69,7 @@ impl ArchitectLab {
             .collect();
         // An opening's floor: lay the route to its stair before anything else
         // (`ascent::plan`).
-        let opening = self.toward_opening(&own);
+        let opening = self.toward_opening(team, &own);
         if trace.test("lay the opening's route", opening.is_some()) {
             return (opening, trace);
         }

@@ -548,3 +548,50 @@ fn opening_balance_on_production_seeds() {
         );
     }
 }
+
+/// A doorstep of the stair that no tile could finish a route through is not the way in.
+/// The corpus has no wide turn: beside the stair's foot, the hub's east doorstep reached
+/// from the south-east, with its east walled off, takes only a junction whose third doorway
+/// opens onto a cell boxed in by the stair, which nothing fills. Seed 6 left a bot one
+/// tile short there for good until the doorstep stopped counting.
+#[test]
+fn a_doorstep_no_tile_can_finish_is_not_the_way_in() {
+    use observed_facility::hex_wfc::authored_hall;
+    use observed_hex::HexFace;
+    let mut game = opened_hexagon(1);
+    let sim = game.ascent_mut().sim_mut();
+    let stair = sim.opening_stair.expect("a stair");
+    let (hub, _) = sim.opening_hexagon.expect("a hexagon");
+    let grid = sim.world.config.grid();
+    let step = |cell: HexCoord, face: HexFace| grid.neighbor(cell, face).expect("in the lattice");
+    let doorstep = step(hub, HexFace::East);
+    assert!(
+        sim.opening_goal(stair).1.contains(&doorstep),
+        "open to begin with"
+    );
+    let door = |faces: &[HexFace]| {
+        faces
+            .iter()
+            .fold(0u8, |doors, face| doors | 1 << face.index())
+    };
+    for (cell, faces) in [
+        // The route arrives from the south-east...
+        (
+            step(doorstep, HexFace::SouthEast),
+            [HexFace::NorthWest, HexFace::SouthEast],
+        ),
+        // ...the east is walled off...
+        (
+            step(doorstep, HexFace::East),
+            [HexFace::East, HexFace::NorthEast],
+        ),
+        // ...and the cell between it and the stair is wanted from the east.
+        (
+            step(step(doorstep, HexFace::NorthEast), HexFace::East),
+            [HexFace::East, HexFace::West],
+        ),
+    ] {
+        sim.rewrite(authored_hall(cell, door(&faces)).expect("a hall"));
+    }
+    assert!(!sim.opening_goal(stair).1.contains(&doorstep));
+}

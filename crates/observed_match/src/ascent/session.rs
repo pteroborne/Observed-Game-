@@ -44,7 +44,10 @@ enum Scope {
 /// beside its plays fillable and builds sideways round what is in its way.
 /// Version 8: an opening's wonders reward the team that claims them, its lairs release
 /// minors, nobody walls off the stair, and the bot Rogue lays tiles by debt there.
-pub const ASCENT_INPUT_VERSION: u16 = 8;
+/// Version 9: the Rogue's debt tiles meet every built neighbour doorway for doorway, and
+/// the bot Architect detours to wonders during the opening alone, finishes before any
+/// detour, digs for the last tile, and routes only through doorsteps a tile can finish.
+pub const ASCENT_INPUT_VERSION: u16 = 9;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;

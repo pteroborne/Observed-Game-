@@ -8,17 +8,21 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use observed_facility::hex_wfc::HexPlacement;
+use observed_facility::hex_wfc::{HexPlacement, authored_hall};
 use observed_hex::{HexCoord, HexFace, lateral_distance};
 
 use super::util::command_key;
 use super::{ArchitectCommand, ArchitectLab, CardId, CardKind, ObserverState, TeamId, TileShape};
 
+/// How many tiles out of its way the bot builds to reach a wonder its team can claim (the
+/// Opening Lab's detour budget).
+const WONDER_DETOUR: u32 = 3;
+
 impl ArchitectLab {
     /// What a route joins to reach floor one's stair: every cell walkable from the stair on
     /// its floor (a rival's finished route among them), and the unbuilt ground their
     /// doorways open onto, which is where the joining tile goes.
-    pub(super) fn opening_goal(&self, stair: HexCoord) -> (BTreeSet<HexCoord>, BTreeSet<HexCoord>) {
+    pub(crate) fn opening_goal(&self, stair: HexCoord) -> (BTreeSet<HexCoord>, BTreeSet<HexCoord>) {
         let grid = self.world.config.grid();
         let network = self.floor_ground(vec![stair]);
         let doorsteps: BTreeSet<HexCoord> = network
@@ -30,7 +34,7 @@ impl ArchitectLab {
                     .filter(move |&face| here.is_open(face))
                     .filter_map(move |face| grid.neighbor(cell, face))
             })
-            .filter(|next| self.buildable(*next))
+            .filter(|next| self.buildable(*next) && self.finishable(*next, None))
             .collect();
         (network, doorsteps)
     }
@@ -127,6 +131,19 @@ impl ArchitectLab {
     /// fills (no tile has three doorways in a row), and a play that fits only by
     /// mismatching a doorway there is a contradiction.
     fn fillable(&self, cell: HexCoord, play: &HexPlacement) -> bool {
+        let (needed, walled) = self.needs(cell, Some(play));
+        TileShape::AUTHORED.into_iter().any(|shape| {
+            (0..6).any(|rotation| {
+                let doors = shape.doors(rotation);
+                doors & needed == needed && doors & walled == 0
+            })
+        })
+    }
+
+    /// What a tile on empty `cell` must open (`needed`) and must not (`walled`), as door
+    /// masks, with `play` built beside it: the doorways facing it, and the walls, the
+    /// lattice's edge and the rock outside an opening's hexagon.
+    fn needs(&self, cell: HexCoord, play: Option<&HexPlacement>) -> (u8, u8) {
         let grid = self.world.config.grid();
         let outside = |at: HexCoord| {
             self.opening_hexagon.is_some_and(|(centre, radius)| {
@@ -144,10 +161,9 @@ impl ArchitectLab {
                 walled |= bit;
                 continue;
             }
-            let there = if next == play.coord {
-                Some(*play)
-            } else {
-                self.world.placements.get(&next).copied()
+            let there = match play {
+                Some(play) if next == play.coord => Some(*play),
+                _ => self.world.placements.get(&next).copied(),
             };
             match there {
                 Some(other) if other.space.built() => {
@@ -160,10 +176,24 @@ impl ArchitectLab {
                 _ => {}
             }
         }
+        (needed, walled)
+    }
+
+    /// Whether a route can still be finished through empty `cell`, with `play` built
+    /// beside it: some authored tile meets it (`needs`), turns its back on no stair, and
+    /// leaves every cell beside it fillable in turn. Two steps of [`Self::fillable`], for
+    /// the stair's doorsteps alone: the corpus has no wide turn, so a doorstep beside the
+    /// stair's foot reached from the wrong side can be a cell no tile will ever finish,
+    /// and a route that counts it as the way in stops one tile short for good.
+    fn finishable(&self, cell: HexCoord, play: Option<&HexPlacement>) -> bool {
+        let (needed, walled) = self.needs(cell, play);
         TileShape::AUTHORED.into_iter().any(|shape| {
             (0..6).any(|rotation| {
                 let doors = shape.doors(rotation);
-                doors & needed == needed && doors & walled == 0
+                doors & needed == needed
+                    && doors & walled == 0
+                    && !self.walls_off_stair(cell, doors)
+                    && authored_hall(cell, doors).is_some_and(|tile| self.leaves_fillable(&tile))
             })
         })
     }
@@ -221,7 +251,11 @@ impl ArchitectLab {
     /// The play that brings `own`'s walkable ground nearest the opening's stair, while some
     /// of the team stands on its floor and none can walk to it yet. A discard when nothing
     /// in hand helps. `None` once the way is open, or outside an opening's floor.
-    pub(super) fn toward_opening(&self, own: &[HexCoord]) -> Option<ArchitectCommand> {
+    pub(super) fn toward_opening(
+        &self,
+        team: TeamId,
+        own: &[HexCoord],
+    ) -> Option<ArchitectCommand> {
         let stair = self.opening_stair?;
         let from: Vec<HexCoord> = own
             .iter()
@@ -235,9 +269,59 @@ impl ArchitectLab {
         if ground.contains(&stair) {
             return None;
         }
-        let goal = self.opening_goal(stair);
-        let distances = self.build_distances(&goal.1);
+        // A wonder the team can still claim, a few tiles out of the way: build to it first,
+        // as the Opening Lab's bot does (its rewards outlast the floor). Out of the way is
+        // the route through the wonder against the route straight on, so a wonder near the
+        // route but behind it is one the bot leaves; and one the route is already passing
+        // costs nothing, so the bot keeps to it once started. Only while the opening lasts:
+        // once the bodies walk, a detour is tiles the Rogue is owed for while they wait at
+        // an unfinished route, and they claim what a short walk reaches anyway (seed 5 of
+        // the production run chained a dozen tiles of detours with its route four short).
+        let frontier = self.frontier(&ground);
+        let stair_goal = self.opening_goal(stair);
+        let to_stair = self.build_distances(&stair_goal.1);
+        let gap_of = |distances: &BTreeMap<HexCoord, u32>, from: &BTreeSet<HexCoord>| {
+            from.iter()
+                .filter_map(|c| distances.get(c))
+                .min()
+                .map(|d| d + 1)
+        };
+        let straight = gap_of(&to_stair, &frontier);
+        let detour = self
+            .wonders
+            .iter()
+            .filter(|wonder| {
+                self.in_opening()
+                    && !self.has_reward(team, wonder.kind)
+                    && wonder.claimed_by.is_none_or(|owner| owner == team)
+                    && !wonder.cells.iter().any(|cell| ground.contains(cell))
+            })
+            .filter_map(|wonder| {
+                let cell = *wonder.cells.iter().next()?;
+                let (_, doorsteps) = self.opening_goal(cell);
+                let there = gap_of(&self.build_distances(&doorsteps), &frontier)?;
+                // The tile on the wonder's doorstep is counted once, in `there`.
+                let on = gap_of(&to_stair, &doorsteps)? - 1;
+                let extra = (there + on).saturating_sub(straight?);
+                (extra <= WONDER_DETOUR).then_some((extra, there, cell))
+            })
+            .min();
+        let (goal, distances) = match detour {
+            Some((.., cell)) => {
+                let goal = self.opening_goal(cell);
+                let distances = self.build_distances(&goal.1);
+                (goal, distances)
+            }
+            None => (stair_goal.clone(), to_stair.clone()),
+        };
         let grid = self.world.config.grid();
+        // A sealed lair's cells: a play that opens one lets its Guardian out.
+        let lair: BTreeSet<HexCoord> = self
+            .lairs
+            .iter()
+            .filter(|lair| lair.released.is_none())
+            .flat_map(|lair| lair.cells.iter().copied())
+            .collect();
         // A doorway between the play and a cell `wanted` admits, open on both sides.
         let opens_onto = |placement: &HexPlacement, wanted: &dyn Fn(HexCoord) -> bool| {
             HexFace::LATERAL.into_iter().any(|face| {
@@ -274,7 +358,6 @@ impl ArchitectLab {
             }
             leads
         };
-        let frontier = self.frontier(&ground);
         // Tiles only, six turns each, on the frontier alone: the general search tries every
         // card at every turn around the team, a stair's hundred and twenty among them.
         let tiles: Vec<(CardId, TileShape)> = self
@@ -309,6 +392,14 @@ impl ArchitectLab {
             .filter(|(_, changes)| self.mismatches_around(changes).1 == 0)
             // Never leave an empty cell beside the play that no tile could fill.
             .filter(|(_, changes)| self.leaves_fillable(&changes[0]))
+            // Nor a doorstep of the stair that no tile could finish the route through.
+            .filter(|(_, changes)| {
+                HexFace::LATERAL.into_iter().all(|face| {
+                    grid.neighbor(changes[0].coord, face).is_none_or(|next| {
+                        !stair_goal.1.contains(&next) || self.finishable(next, Some(&changes[0]))
+                    })
+                })
+            })
             .filter(|(_, changes)| opens_onto(&changes[0], &|next| ground.contains(&next)))
             .filter_map(|(command, changes)| {
                 let placement = changes[0];
@@ -328,15 +419,30 @@ impl ArchitectLab {
                 } else {
                     return None;
                 };
+                // Into a lair only when nothing else will do; and the route finished
+                // before any wonder, however near.
+                let opens_lair = opens_onto(&placement, &|next| lair.contains(&next));
+                let finishes = opens_onto(&placement, &|next| stair_goal.0.contains(&next));
                 Some((
-                    (tier, at, usize::MAX - ahead, command_key(command)),
+                    (
+                        opens_lair,
+                        !finishes,
+                        tier,
+                        at,
+                        usize::MAX - ahead,
+                        command_key(command),
+                    ),
                     command,
                 ))
             })
-            .min_by_key(|(key, _)| *key)
-            .map(|(_, command)| command);
-        if play.is_some() {
-            return play;
+            .min_by_key(|(key, _)| *key);
+        // One tile from the stair, a play that does not finish the route only spends a
+        // card and owes the Rogue for its doorways: dig for the tile that does instead.
+        let one_short = frontier.iter().any(|cell| to_stair.get(cell) == Some(&0));
+        if let Some(((_, unfinished, ..), command)) = play
+            && !(one_short && unfinished)
+        {
+            return Some(command);
         }
         // Nothing in hand lays the route: turn over the card least likely to, a card
         // that builds nothing first.

@@ -84,9 +84,45 @@ impl AscentRules {
             }
         }
 
+        // A wonder the team can still claim, a short walk off on this floor: claim it on the
+        // way (the opening's rewards, `sim::wonders`).
+        let team = rules.observers[&id].team;
+        let errand = rules
+            .wonders
+            .iter()
+            .filter(|wonder| {
+                !rules.has_reward(team, wonder.kind)
+                    && wonder.claimed_by.is_none_or(|owner| owner == team)
+            })
+            .filter_map(|wonder| {
+                wonder
+                    .cells
+                    .iter()
+                    .copied()
+                    .find(|cell| cell.level == floor)
+            })
+            .filter_map(|cell| {
+                let length = driver.floor_route_len_to(physical, player, cell)?;
+                (length <= WONDER_ERRAND).then_some((length, cell))
+            })
+            .min();
+        if let Some((_, cell)) = errand
+            && let Some(point) = physical.standing_point(cell)
+        {
+            return driver.command_to(
+                physical,
+                player,
+                cell,
+                Vec3::new(point.x, body.position.y, point.z),
+            );
+        }
+
         driver.command(physical, player)
     }
 }
+
+/// How far, in cells, a bot body walks to claim a wonder for its team.
+const WONDER_ERRAND: usize = 10;
 
 fn toward(
     physical: &HexWfcMatch,
