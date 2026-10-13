@@ -221,13 +221,14 @@ Ascent input version 8, LAN protocol 22.
   chained a dozen tiles of detours after the opening, its route four short.
 - **Measured** (`opening_balance_on_production_seeds`). Before these fixes, seed 6's east
   team sat one tile short behind that doorstep for 33 seconds and the Rogue won. After
-  them, both teams climb on five of six seeds, at 131 to 164 seconds, with one to two
-  rewards claimed per team. No seed is a Rogue victory. On seed 6 the east team finishes
-  its route at 125 seconds, but a minor from the lair beside it catches its bodies again
-  and again; the west team climbs at 145 seconds and wins.
-- **For the playtest.** The Rogue's first debt, paid as the opening ends, opens both
-  lairs on most seeds: tiles laid in planning are already stale, so its lair corridors
-  meet the routes at once. Bodies also take about twenty seconds to cross the four-cell
+  them, both teams climb on five of six seeds, at 131 to 164 seconds, each claiming one
+  or two rewards. No seed is a Rogue victory. On seed 6 the east team finishes
+  its route at 125 seconds, claiming nothing, and a minor from the lair beside it catches
+  its bodies again and again; the west team climbs at 145 seconds and wins.
+- **For the playtest.** Where a route is still unfinished as the opening ends (seeds 5
+  and 6), the Rogue's first debt opens both lairs at once: tiles laid in planning are
+  already stale, so its lair corridors meet the routes immediately. On the four seeds
+  whose routes finish in planning, nothing is owed and no lair opens. Bodies also take about twenty seconds to cross the four-cell
   stair (seen on every seed and not yet traced).
 
 ### Step 10: the desk and the HUD (2026-10-13)
