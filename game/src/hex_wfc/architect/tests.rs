@@ -517,3 +517,73 @@ fn the_architect_looks_through_an_observer_s_eyes_and_comes_back() {
 mod desk_tests;
 mod rogue_tests;
 mod stair_tests;
+
+/// The hand moves like a held hand: a card dealt rises into place from below, a card
+/// picked up rises over the fan and grows, and a play the rules refuse shakes it and
+/// lets it settle.
+#[test]
+fn the_hand_deals_lifts_and_shakes() {
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::prelude::*;
+    use std::time::Duration;
+
+    let mut world = World::new();
+    world.insert_resource(runtime());
+    world.insert_resource(desk());
+    world.insert_resource(Time::<()>::default());
+    let card = world
+        .spawn((
+            super::desk::Slot(2),
+            Interaction::None,
+            super::hand::CardMotion::default(),
+            UiTransform::default(),
+            ZIndex(2),
+            BorderColor::all(Color::BLACK),
+            BackgroundColor(Color::BLACK),
+        ))
+        .id();
+    let frames = |world: &mut World, seconds: f32| {
+        for _ in 0..(seconds * 60.0).round() as usize {
+            world
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f32(1.0 / 60.0));
+            world
+                .run_system_once(super::hand::animate)
+                .expect("the hand animates");
+        }
+    };
+    let at = |world: &World| *world.get::<UiTransform>(card).expect("a card");
+    let y = |transform: UiTransform| match transform.translation.y {
+        Val::Px(y) => y,
+        other => panic!("{other:?}"),
+    };
+    let x = |transform: UiTransform| match transform.translation.x {
+        Val::Px(x) => x,
+        other => panic!("{other:?}"),
+    };
+
+    // Dealt: it starts below its place, and is there within half a second.
+    frames(&mut world, 1.0 / 60.0);
+    assert!(y(at(&world)) > 40.0, "dealt from below: {:?}", at(&world));
+    frames(&mut world, 0.6);
+    assert!(y(at(&world)).abs() < 1.0, "in its place: {:?}", at(&world));
+
+    // Picked up: higher, and larger.
+    world.resource_mut::<ArchitectDesk>().selected = Some(2);
+    frames(&mut world, 0.6);
+    let lifted = at(&world);
+    assert!(y(lifted) < -30.0 && lifted.scale.x > 1.05, "{lifted:?}");
+    assert_eq!(
+        world.get::<ZIndex>(card),
+        Some(&ZIndex(40)),
+        "over its neighbours"
+    );
+
+    // Refused: it shakes, and settles.
+    world.resource_mut::<ArchitectDesk>().last_refusal =
+        Some(Refusal::Architect(CommandRefusal::Mismatched));
+    frames(&mut world, 0.05);
+    assert!(x(at(&world)).abs() > 1.0, "shaking: {:?}", at(&world));
+    frames(&mut world, 0.5);
+    assert!(x(at(&world)).abs() < 0.01, "settled: {:?}", at(&world));
+}

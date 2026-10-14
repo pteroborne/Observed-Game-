@@ -172,14 +172,14 @@ pub(super) const fn controls(pad: bool, rogue: bool) -> &'static str {
             "LS point  >  A aim  >  LB/RB turn  >  A again play     B back   Y answer   D-pad < > card  ^ v floor   R3 requisition"
         }
         (false, false) => {
-            "1-5 card  >  click to aim  >  Q/E turn  >  Space play     X discard   Esc back   F answer   [ / ] floor   Z zoom   R requisition"
+            "1-6 card  >  click to aim  >  Q/E turn  >  Space play     X discard   Esc back   F answer   [ / ] floor   Z zoom   R requisition"
         }
         // Nobody asks the Rogue for help, and a requisition is a team's.
         (true, true) => {
             "LS point  >  A aim  >  LB/RB turn  >  A again play     B back   D-pad < > card  ^ v floor"
         }
         (false, true) => {
-            "1-5 card  >  click a cell to aim  >  Q/E turn  >  Space play     Esc back   [ / ] floor   Z zoom"
+            "1-6 card  >  click a cell to aim  >  Q/E turn  >  Space play     Esc back   [ / ] floor   Z zoom"
         }
     }
 }

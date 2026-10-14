@@ -18,12 +18,14 @@ use crate::hex_wfc::overlay::MatchOverlayState;
 use crate::hex_wfc::sim::HexWfcRuntime;
 use crate::screens::widgets::UiInputCapture;
 
-const CARD_KEYS: [KeyCode; 5] = [
+/// A card's number key: six, for a hand a claimed station has grown.
+const CARD_KEYS: [KeyCode; 6] = [
     KeyCode::Digit1,
     KeyCode::Digit2,
     KeyCode::Digit3,
     KeyCode::Digit4,
     KeyCode::Digit5,
+    KeyCode::Digit6,
 ];
 
 /// The hand's cards and the desk's buttons, as the pointer finds them.

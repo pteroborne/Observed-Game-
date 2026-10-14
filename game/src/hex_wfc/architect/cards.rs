@@ -25,8 +25,9 @@ use super::pick;
 use crate::GameState;
 use crate::hex_wfc::sim::HexWfcRuntime;
 
-/// Cards in a hand.
-pub(super) const HAND: usize = 5;
+/// Cards a hand can hold: five, and a sixth for a team that has claimed a station
+/// (`observed_match::ascent::sim::wonders`).
+pub(super) const HAND: usize = 6;
 /// The render layer of the first card; the others follow it.
 pub(super) const FIRST_CARD_LAYER: usize = 5;
 /// The card image, in pixels: twice what it is shown at, for crisp edges.
@@ -54,13 +55,15 @@ fn origin(slot: usize) -> Vec3 {
 pub(super) struct CardCamera(usize);
 
 #[derive(Component)]
-pub(super) struct CardModel(usize);
+pub(super) struct CardModel(pub(super) usize);
 
-/// The five card images, and what each last showed.
+/// The card images, what each last showed, and each card's spin into a new turn: when it
+/// began, in app seconds, and by how many sixths.
 #[derive(Resource)]
 pub(super) struct CardArt {
     pub images: [Handle<Image>; HAND],
-    shown: [Option<(Card, u8, bool)>; HAND],
+    pub(super) shown: [Option<(Card, u8, bool)>; HAND],
+    pub(super) spins: [Option<(f32, i8)>; HAND],
 }
 
 pub(super) fn setup(
@@ -111,13 +114,14 @@ pub(super) fn setup(
     commands.insert_resource(CardArt {
         images,
         shown: [None; HAND],
+        spins: [None; HAND],
     });
 }
 
 /// Rebuild the miniature of every card that has changed, or turned.
 pub(super) fn sync(
     mut commands: Commands,
-    desk: Res<ArchitectDesk>,
+    (time, desk): (Res<Time>, Res<ArchitectDesk>),
     runtime: Res<HexWfcRuntime>,
     mut art: ResMut<CardArt>,
     assets: (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
@@ -141,6 +145,20 @@ pub(super) fn sync(
         if art.shown[slot] == wanted {
             continue;
         }
+        // The tile picked up, turned: its new model starts where the old one stood and
+        // spins into the new turn (`spin`).
+        art.spins[slot] = match (art.shown[slot], wanted) {
+            (Some((was, from, true)), Some((card, to, true)))
+                if was.id == card.id && matches!(card.kind, CardKind::Tile(_)) =>
+            {
+                let step = (i16::from(to) - i16::from(from)).rem_euclid(6);
+                let sixths = if step > 3 { step - 6 } else { step };
+                i8::try_from(sixths)
+                    .ok()
+                    .map(|sixths| (time.elapsed_secs(), sixths))
+            }
+            _ => None,
+        };
         art.shown[slot] = wanted;
         for (entity, model) in &models {
             if model.0 == slot {
@@ -177,6 +195,10 @@ pub(super) fn sync(
         let mut spawn = |mesh: Mesh, material: Handle<StandardMaterial>, transform: Transform| {
             commands.spawn((
                 CardModel(slot),
+                super::card_spin::ModelBase {
+                    rest: transform,
+                    pivot: at,
+                },
                 DespawnOnExit(GameState::HexWfc),
                 Mesh3d(meshes.add(mesh)),
                 MeshMaterial3d(material),
@@ -487,6 +509,14 @@ fn door_frame(face: HexFace) -> [Transform; 3] {
 
 #[cfg(test)]
 mod tests {
+
+    /// The desk holds every card a hand can: the dealt hand, and the card a claimed
+    /// station adds to it. With five slots that sixth card was dealt and never shown.
+    #[test]
+    fn the_desk_holds_a_hand_grown_by_a_station() {
+        assert_eq!(HAND, observed_match::ascent::sim::HAND_SIZE + 1);
+    }
+
     use super::*;
 
     #[test]

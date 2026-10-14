@@ -14,17 +14,8 @@ use super::words;
 use crate::hex_wfc::sim::HexWfcRuntime;
 
 type Lines<'w, 's> = Query<'w, 's, (&'static Line, &'static mut Text, &'static mut TextColor)>;
-type Cards<'w, 's> = Query<
-    'w,
-    's,
-    (
-        &'static Slot,
-        &'static mut BorderColor,
-        &'static mut BackgroundColor,
-        &'static mut UiTransform,
-        &'static mut Visibility,
-    ),
->;
+/// A card's place and whether it shows; how it moves and is framed is `hand`'s.
+type Cards<'w, 's> = Query<'w, 's, (&'static Slot, &'static mut Visibility)>;
 type CardLines<'w, 's> =
     Query<'w, 's, (&'static CardLine, &'static ChildOf, &'static mut Text), Without<Line>>;
 type Buttons<'w, 's> = Query<
@@ -343,16 +334,15 @@ pub(super) fn sync(
         tint.0 = color(role);
     }
 
-    for (slot, mut border, mut fill, mut transform, mut visibility) in &mut cards {
-        *visibility = if hand.deck.hand.get(slot.0).is_some() {
+    for (slot, mut visibility) in &mut cards {
+        let wanted = if hand.deck.hand.get(slot.0).is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
-        let up = desk.selected == Some(slot.0);
-        *border = BorderColor::all(color(if up { Role::Selected } else { Role::Border }));
-        fill.0 = color(if up { Role::Hover } else { Role::Card });
-        transform.translation = Val2::px(0.0, if up { -10.0 } else { 0.0 });
+        if *visibility != wanted {
+            *visibility = wanted;
+        }
     }
     for (line, parent, mut text) in &mut card_lines {
         // A card's texts sit on the card or on its heading row.

@@ -267,11 +267,13 @@ impl ArchitectDesk {
 mod board;
 mod building;
 pub(super) mod capture;
+mod card_spin;
 mod cards;
 mod desk;
 mod eyes;
 mod feedback;
 mod fit;
+mod hand;
 mod input;
 mod overlay;
 mod pad;
@@ -310,7 +312,8 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         feedback::pulse,
         feedback::sounds,
         stack::draw,
-        cards::sync,
+        // Grouped for the tuple's limit: the hand's art, then how it is held.
+        (cards::sync, card_spin::spin, hand::animate, hand::glyphs),
         // Grouped: the system tuple's limit, and the scan feeds the readout.
         (fit::scan, readout::sync).chain(),
         readout::prompts,
@@ -330,6 +333,7 @@ pub(super) fn cleanup(mut commands: Commands) {
     commands.remove_resource::<cards::CardArt>();
     commands.remove_resource::<building::Building>();
     commands.remove_resource::<paths::Paths>();
+    commands.remove_resource::<hand::Glyphs>();
     commands.remove_resource::<fit::HandFit>();
 }
 
@@ -401,6 +405,7 @@ fn init_building(
     mut commands: Commands,
     building: Option<Res<building::Building>>,
     paths: Option<Res<paths::Paths>>,
+    glyphs: Option<Res<hand::Glyphs>>,
     fit: Option<Res<fit::HandFit>>,
 ) {
     if building.is_none() {
@@ -408,6 +413,9 @@ fn init_building(
     }
     if paths.is_none() {
         commands.init_resource::<paths::Paths>();
+    }
+    if glyphs.is_none() {
+        commands.init_resource::<hand::Glyphs>();
     }
     if fit.is_none() {
         commands.init_resource::<fit::HandFit>();

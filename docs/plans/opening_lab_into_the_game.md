@@ -351,3 +351,45 @@ Ascent input version 11, LAN protocol 26.
   twenty seconds in.)
 
 Ascent input version 12, LAN protocol 27.
+
+## The cards and the tiles they build (2026-10-14)
+
+Will: "a lot of tiles which are open on multiple sides don't quite line up with the card
+that plays them", and "another AAA art pass on the cards themselves and the animations
+used when selecting and playing them".
+
+### The tiles
+
+Measured, the tiles were wrong, not the cards. In every district above floor one, each
+60-degree turn, 120-degree turn and T junction built on the forge's hall shell stood a
+doorway's width open in the wall opposite each doorway it declared, so a turn was a
+cross on the board and on foot ([before and
+after](../evidence/cards_2026_10_14/turn-60-before-after.png)). The shell cut each solid
+sector by the whole line of a doorway's channel; it now cuts only the sectors on the
+doorway's side. Twelve sources leaked and fourteen regenerate. A gate test,
+`every_playable_tile_looks_like_its_card`, casts rays through every shipped playable
+module's faces and fails where its open faces and its doorways differ
+(docs/tile_authoring.md, gotcha 8).
+
+### The cards
+
+- **A board-game card** (`architect::hand`, `architect::desk`): framed in the light of
+  the card's district, so a mixed hand sorts itself by eye; a keycap for its number; the
+  tile in an inset window; where it fits as a badge, green on this floor.
+- **The road glyph** beside the number: the tile's shape as the board's roads draw it,
+  projected at the board's pitch so it matches the tile beside it, turned with the card
+  ([the glyph and the tile](../evidence/cards_2026_10_14/card-glyph-and-tile.png)).
+- **A held hand**: the cards overlap, tilted a little and set lower toward the ends.
+  Pointed at, a card straightens and rises; picked up, it rises over the fan, grows, and
+  its frame breathes amber ([fanned](../evidence/cards_2026_10_14/hand-fanned.png),
+  [picked up](../evidence/cards_2026_10_14/hand-picked-up.png)).
+- **Motion**: a card dealt rises into place from below with a small overshoot, a whole
+  hand one after another; the card that replaces one played or discarded does the same.
+  A turn spins the tile in hand into its new orientation about its own centre
+  (`architect::card_spin`). A play the rules refuse shakes the card picked up.
+- **A sixth card.** A claimed station deals a sixth card, and the desk had five slots
+  and keys 1 to 5: the station's reward was dealt and never shown. The desk holds six,
+  with key 6, and the overlap keeps six beside the side panel at 1280 pixels.
+
+The motion is tested by running the hand's systems over simulated time
+(`the_hand_deals_lifts_and_shakes`, `a_turned_tile_spins_into_its_new_turn`).

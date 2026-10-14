@@ -5,8 +5,9 @@
 //!   switches floors.
 //! - **The side panel** holds the team's Observers, their requests and the button that
 //!   answers them (`requests`), the climb (`stack`) and the key.
-//! - **The hand** runs along the bottom: five cards, each a miniature of the real tile it
-//!   will build (`cards`), with the controls in a line beneath.
+//! - **The hand** runs along the bottom: five cards, six with a claimed station, held
+//!   fanned (`hand`), each a miniature of the real tile it will build (`cards`) with its
+//!   road glyph, and the controls in a line beneath.
 //! - **The card panel** stands at the right while a card is picked up: the tile large,
 //!   where it is aimed and how it is turned, the rules' verdict, and the buttons that turn
 //!   it, play it and put it down. A play is aimed and then confirmed, so the amber preview
@@ -33,9 +34,14 @@ pub(super) const GAP: f32 = 16.0;
 const CARD: Vec2 = Vec2::new(176.0, 230.0);
 /// Under the cards: the line of controls.
 const STRIP: f32 = 28.0;
-pub(super) const HAND_HEIGHT: f32 = CARD.y + STRIP + 14.0;
+pub(super) const HAND_HEIGHT: f32 = CARD.y + STRIP + 18.0;
 /// A card's miniature, and the card panel's larger one, in the image's proportions.
-const ART: Vec2 = Vec2::new(156.0, 98.0);
+const ART: Vec2 = Vec2::new(154.0, 98.0);
+/// How far each card overlaps the one before it, as cards held in a hand do: six fit
+/// beside the side panel at 1280 pixels (a claimed station's sixth card).
+const OVERLAP: f32 = 22.0;
+/// The road glyph in a card's corner, in pixels.
+const GLYPH_SIZE: f32 = 28.0;
 const PANEL_ART: Vec2 = Vec2::new(234.0, 158.0);
 
 #[derive(Component)]
@@ -364,13 +370,15 @@ fn hand(root: &mut ChildSpawnerCommands, art: &CardArt) {
         BackgroundColor(color(Role::Panel)),
         BorderColor::all(color(Role::Border)),
     ));
+    // The hand, held (`hand`): the cards overlap, fanned, and each is framed in its
+    // district's colour, with its number key, its road glyph and its tile in a window.
     root.spawn(Node {
         position_type: PositionType::Absolute,
         left: px(PANEL_WIDTH),
         right: px(0),
-        bottom: px(STRIP),
+        // Clear of the controls line, where the fan's outer cards dip.
+        bottom: px(STRIP + 4.0),
         justify_content: JustifyContent::Center,
-        column_gap: px(14),
         ..default()
     })
     .with_children(|row| {
@@ -378,14 +386,18 @@ fn hand(root: &mut ChildSpawnerCommands, art: &CardArt) {
             row.spawn((
                 Slot(index),
                 Button,
+                super::hand::CardMotion::default(),
+                UiTransform::default(),
+                ZIndex(i32::try_from(index).unwrap_or(0)),
                 Node {
                     width: px(CARD.x),
                     height: px(CARD.y),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(4),
-                    padding: UiRect::all(px(10)),
-                    border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(4)),
+                    padding: UiRect::all(px(9)),
+                    margin: UiRect::left(px(if index == 0 { 0.0 } else { -OVERLAP })),
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(10)),
                     ..default()
                 },
                 BackgroundColor(color(Role::Card)),
@@ -393,26 +405,77 @@ fn hand(root: &mut ChildSpawnerCommands, art: &CardArt) {
             ))
             .with_children(|card| {
                 card.spawn(Node {
-                    column_gap: px(8),
+                    column_gap: px(7),
+                    align_items: AlignItems::Center,
                     ..default()
                 })
                 .with_children(|head| {
-                    head.spawn(label(&format!("{}", index + 1), 15.0, Role::Muted));
-                    head.spawn((CardLine::Name, label("", 15.0, Role::Text)));
+                    // The number key, as a keycap.
+                    head.spawn((
+                        Node {
+                            padding: UiRect::axes(px(5), px(0)),
+                            border: UiRect::all(px(1)),
+                            border_radius: BorderRadius::all(px(3)),
+                            ..default()
+                        },
+                        BorderColor::all(color(Role::Border)),
+                    ))
+                    .with_children(|key| {
+                        key.spawn(label(&format!("{}", index + 1), 12.0, Role::Muted));
+                    });
+                    // The road glyph on the left, where the card overlapping this one
+                    // never covers it.
+                    head.spawn((
+                        super::hand::CardGlyph(index),
+                        ImageNode::default(),
+                        Node {
+                            width: px(GLYPH_SIZE),
+                            height: px(GLYPH_SIZE),
+                            ..default()
+                        },
+                    ));
+                    head.spawn((CardLine::Name, label("", 14.0, Role::Text)));
                 });
-                card.spawn((CardLine::District, label("", 11.0, Role::Muted)));
-                // The tile itself, drawn by the card's own camera (`cards`).
+                card.spawn((CardLine::District, label("", 10.0, Role::Muted)));
+                // The tile itself, drawn by the card's own camera (`cards`), in a window.
                 card.spawn((
-                    ImageNode::new(art.images[index].clone()),
                     Node {
                         width: px(ART.x),
                         height: px(ART.y),
                         margin: UiRect::vertical(px(2)),
+                        border: UiRect::all(px(1)),
+                        border_radius: BorderRadius::all(px(6)),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
-                ));
+                    BackgroundColor(color(Role::Background)),
+                    BorderColor::all(color(Role::Border)),
+                ))
+                .with_children(|window| {
+                    window.spawn((
+                        ImageNode::new(art.images[index].clone()),
+                        Node {
+                            width: percent(100),
+                            height: percent(100),
+                            ..default()
+                        },
+                    ));
+                });
                 card.spawn((CardLine::Detail, label("", 11.0, Role::Muted)));
-                card.spawn((CardLine::Fit, label("", 11.0, Role::Valid)));
+                // Where it fits, as a badge: green on this floor.
+                card.spawn((
+                    super::hand::CardPill(index),
+                    Node {
+                        padding: UiRect::axes(px(7), px(1)),
+                        border_radius: BorderRadius::all(px(8)),
+                        align_self: AlignSelf::FlexStart,
+                        ..default()
+                    },
+                    BackgroundColor(color(Role::Card)),
+                ))
+                .with_children(|pill| {
+                    pill.spawn((CardLine::Fit, label("", 10.5, Role::Valid)));
+                });
             });
         }
     });
