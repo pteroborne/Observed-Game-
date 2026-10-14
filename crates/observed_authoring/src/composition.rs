@@ -811,15 +811,17 @@ mod tests {
         // The Backrooms low editions' lintels joined their ceiling, and their door
         // headers stand on the slab, after the 2026-10-09 playtest's ceiling flicker.
         // The Backrooms waiting room, the first curiosity, and its low edition.
+        // Every turn and T junction above floor one walled where its card shows no
+        // doorway: the hall shell carried each channel on through the cell (2026-10-14).
         const CATALOG_HASH: &str =
-            "e2f4996d058a4a572d974db042e67f9b4775ea5f871d5fe09b9df607dfee5406";
+            "726d826f93e25f9a13b6a56e6c693fab2ddcc67d808d5d9e23472075e64a76ca";
         // The open-air composition (void share 2,000), 2026-09-24, at profile
         // version 9 extends initial halls through Reactor and open Sky forms.
         const PROFILE_HASH: &str =
             "5543702475eff2359af0e25f424b93dbff4854985d26c116af138f96cbfb0ba9";
         // Catalog and composition policy both enter physical match identity.
         const SIMULATION_HASH: &str =
-            "0d1a464643b6d87686db5d3a44fa60c4153a9bef736caadd5150b3231facf021";
+            "581b94ff76c5543416b27dfe454049fa8c61e7ab659ae850454565e8b162b2d6";
 
         let root = committed_tiles();
         let compiled_text =

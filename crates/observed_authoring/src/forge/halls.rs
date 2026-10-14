@@ -15,16 +15,6 @@ use super::geometry::{
 };
 use super::{Builder, GENERATED_NOTE};
 
-#[must_use]
-fn square(center: P2, half: f64) -> Vec<P2> {
-    vec![
-        (center.0 - half, center.1 - half),
-        (center.0 + half, center.1 - half),
-        (center.0 + half, center.1 + half),
-        (center.0 - half, center.1 + half),
-    ]
-}
-
 /// Unit vector from the cell centre toward a face's midpoint.
 #[must_use]
 fn axis(face: usize) -> P2 {
@@ -91,6 +81,20 @@ pub(super) fn clip(poly: &[P2], n: P2, d: f64) -> Vec<P2> {
 /// boundary legible without the tile needing to know what it abuts.
 #[must_use]
 fn hall_shell(door_faces: &[usize]) -> String {
+    shell(door_faces, false)
+}
+
+/// [`hall_shell`], with each doorway's channel carried on through the centre to the wall
+/// opposite: a recess the length of the cell behind a dead end, where the cap's stele and
+/// the false-depth hall's receding frames stand. Wrong for a hall of more than one
+/// doorway, whose cards show none there (the doorway audit, 2026-10-14).
+#[must_use]
+fn hall_shell_carried_through(door_faces: &[usize]) -> String {
+    shell(door_faces, true)
+}
+
+#[must_use]
+fn shell(door_faces: &[usize], carried_through: bool) -> String {
     let h = LEVEL;
     let mut brushes = String::from("// Floor and ceiling slabs (bevelled rims)\n");
     brushes.push_str(&hex_slab(0.0, FLOOR_TOP, 3.0, 0.0));
@@ -109,12 +113,21 @@ fn hall_shell(door_faces: &[usize]) -> String {
                 }
             }
         } else {
-            // Solid to the face, cut back by any arm that reaches into it.
+            // Solid to the face, cut back by any arm that reaches into it. An arm runs
+            // from the centre out to its doorway, so it reaches only into the sectors on
+            // its side of the centre: cut by the whole line through the hexagon, the sector
+            // opposite a doorway was cut too, and every turn and junction had a doorway's
+            // width open in the wall facing each doorway it declared (the doorway audit,
+            // `game/src/hex_wfc/sim_doorway_audit.rs`, 2026-10-14).
             brushes.push_str(&format!("// Solid flank: {name}\n"));
             let centre = centroid(&piece);
             let mut solid = piece;
             for &door in door_faces {
-                let n = left_normal(axis(door));
+                let toward = axis(door);
+                if !carried_through && toward.0 * centre.0 + toward.1 * centre.1 <= 0.0 {
+                    continue;
+                }
+                let n = left_normal(toward);
                 let side = if n.0 * centre.0 + n.1 * centre.1 >= 0.0 {
                     1.0
                 } else {
@@ -230,7 +243,7 @@ pub fn hall_straight() -> String {
 
 #[must_use]
 pub fn hall_cap() -> String {
-    let mut brushes = hall_shell(&[0]);
+    let mut brushes = hall_shell_carried_through(&[0]);
     brushes.push_str("// Back-wall alcove: plinth and stele opposite the door\n");
     brushes.push_str(&prism(
         &[(-98.0, -34.0), (-72.0, -34.0), (-72.0, 34.0), (-98.0, 34.0)],
@@ -260,27 +273,9 @@ pub fn hall_cap() -> String {
 
 #[must_use]
 fn hall_turn(name: &str, archetype: &str, second_face: usize) -> String {
+    // The wall opposite the elbow is solid now (`hall_shell`), so the guide pillars that
+    // once stood in the open floor there are gone with it.
     let mut brushes = hall_shell(&[0, second_face]);
-    brushes.push_str("// Guide pillars opposite the elbow\n");
-    let (m0, m1) = (face_mid(0), face_mid(second_face));
-    let bis = (m0.0 + m1.0, m0.1 + m1.1);
-    let length = bis.0.hypot(bis.1);
-    let d = (bis.0 / length, bis.1 / length);
-    let perp = (-d.1, d.0);
-    for side in [-1.0, 1.0] {
-        let center = (
-            -d.0 * 40.0 + perp.0 * side * 40.0,
-            -d.1 * 40.0 + perp.1 * side * 40.0,
-        );
-        brushes.push_str(&prism(
-            &square(center, 6.5),
-            FLOOR_TOP,
-            LEVEL - FLOOR_TOP,
-            None,
-            3.0,
-            0.0,
-        ));
-    }
     let (fixture, lights) = ceiling_fixture(0.0, 0.0, LEVEL, 18.0, 10.0);
     brushes.push_str(&fixture);
     let mut out = format!("// Corner hall, doors east/{}.\n", FACE_NAMES[second_face]);
@@ -2773,7 +2768,7 @@ pub fn hall_false_depth_liminal() -> String {
     const MOUTH: f64 = -40.0;
     const STEP: f64 = 13.0;
 
-    let mut brushes = hall_shell(&[0]);
+    let mut brushes = hall_shell_carried_through(&[0]);
     brushes.push_str("// Four frames, receding faster than they have any right to\n");
     for index in 0..4 {
         #[allow(clippy::cast_precision_loss)]

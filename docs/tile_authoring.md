@@ -354,6 +354,15 @@ center, level-0 floor at z = 0, one level = 128 units (8 m).
    bytes directly, so its LF endings survive.
 7. `cargo check -p observed_facility` silently skips the solver — full WFC is
    behind the off-by-default `wfc` cargo feature.
+8. **A tile must be open exactly where it declares doorways.** `tilec validate`
+   checks ports, not walls, so a module can declare two doorways and stand open on
+   four. Until 2026-10-14 every turn and T junction built on `hall_shell` did: the
+   shell carried each doorway's channel on through the cell, out the wall opposite.
+   The rules, the cards and the board then said turn, and the room said cross. The gate
+   test `every_playable_tile_looks_like_its_card`
+   (`game/src/hex_wfc/sim_doorway_audit.rs`) casts rays through every playable
+   module's faces and fails on a mismatch. A recess on purpose, behind a dead end,
+   uses `hall_shell_carried_through`.
 
 ## Climbs: four-cell compositions (`forge::climb`)
 

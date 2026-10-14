@@ -14,6 +14,9 @@ pub(in crate::hex_wfc) use capture::{HexWfcCapture, HexWfcCaptureMode};
 pub(crate) mod cosmetics;
 mod cues;
 mod doors;
+#[cfg(test)]
+#[path = "sim_doorway_audit.rs"]
+mod doorway_audit;
 mod entities;
 mod equipment;
 mod feedback;
