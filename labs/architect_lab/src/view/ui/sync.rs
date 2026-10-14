@@ -539,6 +539,7 @@ fn card_title(card: Card) -> String {
         CardKind::Tile(TileShape::Junction) => "JUNCTION",
         CardKind::Tile(TileShape::Hall) => "HALL",
         CardKind::Tile(TileShape::Tee) => "T JUNCTION",
+        CardKind::Tile(TileShape::WideBend) => "WIDE TURN",
         CardKind::Door => "DOOR",
         CardKind::Station => "STATION",
         CardKind::Stair => "STAIR",

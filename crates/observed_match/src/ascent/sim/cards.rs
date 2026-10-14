@@ -86,26 +86,32 @@ pub enum TileShape {
     /// Three doorways, two of them opposite: a T, the shape of every side of the opening
     /// floor's ring road (`plan::hexagon`), and so the way a route leaves it.
     Tee,
+    /// Two doorways a face apart: a wide turn. Without it a cell needing doorways a third
+    /// of a turn apart, its other sides walled, could be filled by no card (seed 6's
+    /// doorstep by the stair, 2026-10-13).
+    WideBend,
 }
 
 impl TileShape {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::DeadEnd,
         Self::Corridor,
         Self::Bend,
         Self::Junction,
         Self::Hall,
         Self::Tee,
+        Self::WideBend,
     ];
 
     /// The shapes the authored corpus builds as a flat hall. It has no one-door hall, so a
     /// first-person facility deals no dead end.
-    pub const AUTHORED: [Self; 5] = [
+    pub const AUTHORED: [Self; 6] = [
         Self::Corridor,
         Self::Bend,
         Self::Junction,
         Self::Hall,
         Self::Tee,
+        Self::WideBend,
     ];
 
     #[must_use]
@@ -117,6 +123,7 @@ impl TileShape {
             Self::Junction => "junction / 3",
             Self::Hall => "hall / 4",
             Self::Tee => "tee / 3",
+            Self::WideBend => "wide bend / 2",
         }
     }
 
@@ -124,7 +131,7 @@ impl TileShape {
     pub const fn archetype(self) -> HexArchetype {
         match self {
             Self::DeadEnd | Self::Corridor => HexArchetype::Straight,
-            Self::Bend => HexArchetype::Corner,
+            Self::Bend | Self::WideBend => HexArchetype::Corner,
             Self::Junction | Self::Hall | Self::Tee => HexArchetype::Junction,
         }
     }
@@ -138,6 +145,7 @@ impl TileShape {
             Self::Junction => 0b01_0101,
             Self::Hall => 0b01_1011,
             Self::Tee => 0b00_1011,
+            Self::WideBend => 0b00_0101,
         }
     }
 

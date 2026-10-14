@@ -285,27 +285,86 @@ fn a_card_play_is_built_into_the_facility_the_bodies_walk_in() {
     assert_geometry_is_fresh(&game);
 }
 
+/// A contradiction retracts out of the physical facility too. Only the Rogue builds one
+/// now (`CommandRefusal::Mismatched` refuses a team's), so the Rogue plays it here.
 #[test]
 fn a_contradiction_retracts_out_of_the_physical_facility() {
-    let mut game = game(7);
-    // A play that leaves an open door against a built neighbour's wall.
-    let contradicts = |game: &AscentMatch, target: HexCoord, rotation: u8, index: usize| {
-        let mut probe = game.rules().clone();
-        let card = game.session().hands[&TEAM].deck.hand[index];
-        probe.deck.hand = vec![card];
-        probe.cooldown = 0;
-        probe.known.insert(target);
-        probe
-            .submit(ArchitectCommand::Play {
-                card: card.id,
-                target,
-                rotation,
-            })
-            .is_ok()
-            && !probe.contradictions.is_empty()
+    const ROGUE: PlayerId = PlayerId(41);
+    let config = HexMatchConfig {
+        teams: 1,
+        members_per_team: 1,
+        guardian: false,
+        wfc: HexWfcConfig {
+            levels: 2,
+            ..HexWfcConfig::default()
+        },
     };
-    let command = explore_until_playable(&mut game, contradicts);
-    step(&mut game, Body::Turn(0.0), SeatCommand::Architect(command));
+    let physical = HexWfcMatch::new_with_content(
+        7,
+        config,
+        crate::hex_wfc::compatibility_test_content().clone(),
+    )
+    .expect("a two-level facility solves");
+    let seats = BTreeMap::from([
+        (
+            ARCHITECT,
+            Seat {
+                role: Role::Architect(TEAM),
+                bot: false,
+            },
+        ),
+        (
+            ROGUE,
+            Seat {
+                role: Role::Rogue,
+                bot: false,
+            },
+        ),
+    ]);
+    let mut game = AscentMatch::new(physical, 7, seats).expect("an Architect and a Rogue");
+    for _ in 0..600 {
+        step(&mut game, Body::Explore, SeatCommand::None);
+    }
+    // A tile that leaves an open door against a built neighbour's wall, somewhere the body
+    // is not looking.
+    assert!(game.ascent.session.sim.deck.stage_in_district(
+        crate::ascent::sim::CardKind::Tile(crate::ascent::sim::TileShape::Junction),
+        game.rules().district(0),
+    ));
+    let sabotage = game
+        .rules()
+        .deck
+        .hand
+        .iter()
+        .flat_map(|card| {
+            game.rules()
+                .mutable_targets()
+                .into_iter()
+                .flat_map(move |target| {
+                    (0..6).map(move |rotation| ArchitectCommand::Play {
+                        card: card.id,
+                        target,
+                        rotation,
+                    })
+                })
+        })
+        .filter(|command| game.session().architect_refusal(ROGUE, *command).is_none())
+        .find(|&command| {
+            let mut probe = game.rules().clone();
+            probe.submit(command).is_ok() && !probe.contradictions.is_empty()
+        })
+        .expect("the Rogue has a contradiction to play");
+    let seats = InputFrame {
+        version: ASCENT_INPUT_VERSION,
+        tick: game.rules().tick + 1,
+        commands: BTreeMap::from([(ROGUE, SeatCommand::Architect(sabotage))]),
+    };
+    let bodies = HexInputFrame {
+        version: HEX_INPUT_VERSION,
+        tick: game.rules().tick + 1,
+        commands: BTreeMap::new(),
+    };
+    assert!(game.step(&bodies, &seats).expect("well formed").is_empty());
     assert!(!game.rules().contradictions.is_empty());
 
     // Look away, and let the front run.

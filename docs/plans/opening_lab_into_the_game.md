@@ -393,3 +393,22 @@ module's faces and fails where its open faces and its doorways differ
 
 The motion is tested by running the hand's systems over simulated time
 (`the_hand_deals_lifts_and_shakes`, `a_turned_tile_spins_into_its_new_turn`).
+
+### The wide turn (2026-10-14)
+
+`TileShape::WideBend`, "WIDE TURN / 2 ways, a wide turn", two to a district in every deck,
+the Rogue's included; the sharp turn's line now reads "2 ways, a sharp turn". Like the T,
+no authoring: the corpus's `hall_turn_120` has always rendered it, and is walled true
+since the tile fix above. Every two-doorway cell can now be filled by a card. A cell
+needing three doorways in a row still cannot, so the doorstep check stays, and its test
+now builds that trap.
+
+- **Measured** (`opening_balance_on_production_seeds`): both teams climb on all six
+  seeds, the first at 55 to 98 seconds and the second at 98 to 135 (up to 152 before),
+  and every team claims one to three rewards. Mirrored teams still finish up to 79
+  seconds apart (seed 3).
+- `a_contradiction_retracts_out_of_the_physical_facility` played its contradiction
+  through the team's Architect, which the rules refuse since the mismatch rule; it had
+  kept passing on a partial repair the old deck happened to offer. The Rogue plays it now.
+
+Ascent input version 13, LAN protocol 28.

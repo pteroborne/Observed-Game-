@@ -576,10 +576,10 @@ fn opening_balance_on_production_seeds() {
 }
 
 /// A doorstep of the stair that no tile could finish a route through is not the way in.
-/// The cards have no wide turn: beside the stair's foot, the hub's east doorstep reached
-/// from the south-east, with its east walled off, takes only a Y junction whose third
-/// doorway opens onto a cell boxed in by the stair, which then needs a wide turn too. Seed
-/// 6 left a bot one tile short there for good until the doorstep stopped counting.
+/// Beside the stair's foot, the hub's east doorstep met by two routes, from the south-east
+/// and the south-west, needs doorways on three faces in a row, its back to the stair: no
+/// card has that shape. Seed 6 left a bot one tile short at a doorstep like it for good
+/// until the doorstep stopped counting; that one needed a wide turn, which is a card now.
 #[test]
 fn a_doorstep_no_tile_can_finish_is_not_the_way_in() {
     use observed_facility::hex_wfc::authored_hall;
@@ -601,25 +601,13 @@ fn a_doorstep_no_tile_can_finish_is_not_the_way_in() {
             .fold(0u8, |doors, face| doors | 1 << face.index())
     };
     for (cell, faces) in [
-        // The route arrives from the south-east...
         (
             step(doorstep, HexFace::SouthEast),
             [HexFace::NorthWest, HexFace::SouthEast],
         ),
-        // ...the east is walled off...
         (
-            step(doorstep, HexFace::East),
-            [HexFace::East, HexFace::NorthEast],
-        ),
-        // ...and the cell between it and the stair is wanted from the east, and walled
-        // to the north-east, where a T junction would otherwise reach.
-        (
-            step(step(doorstep, HexFace::NorthEast), HexFace::East),
-            [HexFace::East, HexFace::West],
-        ),
-        (
-            step(step(doorstep, HexFace::NorthEast), HexFace::NorthEast),
-            [HexFace::NorthWest, HexFace::SouthEast],
+            step(doorstep, HexFace::SouthWest),
+            [HexFace::NorthEast, HexFace::SouthWest],
         ),
     ] {
         sim.rewrite(authored_hall(cell, door(&faces)).expect("a hall"));
