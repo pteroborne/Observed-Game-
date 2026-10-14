@@ -1,8 +1,9 @@
 //! The lab's floor one (`tools/opening_lab`): a hexagon whose corners are all alike.
 //!
-//! Two teams start in its opposite corners, east and west, each in a pocket opening
-//! toward the centre. The centre is the hub hall the solve was pinned to, a doorway toward
-//! each team and the stair's foot behind it. Each team's half holds a wonder of each kind
+//! A ring road runs round its edge, built from the start, and two teams start on it in
+//! opposite corners, east and west: their Observers run the ring while their Architects
+//! build inward from it. The centre is the hub hall the solve was pinned to, a doorway
+//! toward each team and the stair's foot behind it. Each team's half holds a wonder of each kind
 //! (a three-sector Cistern, a doorway out of each sector) and a lair, and every room in one
 //! half is the other's turned about the hub, so both teams face the same floor. Everything
 //! else on floor one, the cells outside the hexagon among it, is cleared to open ground.
@@ -13,7 +14,7 @@ use observed_core::TeamId;
 use observed_facility::hex_wfc::{
     ClimbPart, HexArchetype, HexPlacement, authored_cistern_room, authored_hall, lateral_bit,
 };
-use observed_hex::{HexCoord, HexFace, lateral_distance};
+use observed_hex::{HexCoord, HexFace, HexGridSize, lateral_distance};
 
 use super::{
     OpeningError, OpeningFloor, OpeningRoom, WonderKind, centre_stair, hub_doors, opening_hexagon,
@@ -117,7 +118,13 @@ pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, Openin
     taken.extend(spanning);
 
     let mut builds: BTreeMap<HexCoord, HexPlacement> = BTreeMap::new();
-    // Each team's corner: a bend opening toward the hub and along the hexagon's side.
+    // The ring road, and each team's corner on it.
+    let ring = ring_road(grid, &physical.facility.placements, centre, radius)
+        .ok_or(OpeningError::NoStart(TeamId(0)))?;
+    for placement in &ring {
+        builds.insert(placement.coord, *placement);
+        taken.insert(placement.coord);
+    }
     let teams: Vec<TeamId> = physical.teams.keys().copied().collect();
     let east = HexCoord {
         q: centre.q + radius,
@@ -129,27 +136,9 @@ pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, Openin
     let (first, second) = (teams[0], teams.get(1).copied());
     let west_team = second.unwrap_or(first);
     let west = mirror(east).ok_or(OpeningError::NoStart(west_team))?;
-    let pockets = [
-        (
-            Some(first),
-            east,
-            lateral_bit(HexFace::West) | lateral_bit(HexFace::NorthWest),
-        ),
-        (
-            second,
-            west,
-            lateral_bit(HexFace::East) | lateral_bit(HexFace::SouthEast),
-        ),
-    ];
-    let mut starts = BTreeMap::new();
-    for (team, corner, doors) in pockets {
-        let pocket =
-            authored_hall(corner, doors).ok_or(OpeningError::NoStart(team.unwrap_or(first)))?;
-        builds.insert(corner, pocket);
-        taken.insert(corner);
-        if let Some(team) = team {
-            starts.insert(team, corner);
-        }
+    let mut starts = BTreeMap::from([(first, east)]);
+    if let Some(second) = second {
+        starts.insert(second, west);
     }
 
     // Rooms, each placed once and turned into the other half: wonders, then lairs.
@@ -348,5 +337,71 @@ pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, Openin
         hexagon: Some((centre, radius)),
         wonders,
         lairs,
+        ring: ring.iter().map(|placement| placement.coord).collect(),
+        planning: 0,
     })
+}
+
+/// The ring road round the hexagon of `radius` about `centre` (the lab's): every cell of
+/// its edge, open to the two beside it on the edge and by one doorway inward. A side cell
+/// is a T, open inward by the face beside the one it leads on by, going round one way, the
+/// same on every side, so the half turn that makes the floor fair keeps it; a corner is
+/// open both ways round and straight in. `None` where the edge leaves the lattice.
+fn ring_road(
+    grid: HexGridSize,
+    placements: &BTreeMap<HexCoord, HexPlacement>,
+    centre: HexCoord,
+    radius: u16,
+) -> Option<Vec<HexPlacement>> {
+    let on_ring = |cell: &HexCoord| {
+        cell.level == centre.level && lateral_distance(*cell, centre) == u32::from(radius)
+    };
+    let cells: Vec<HexCoord> = placements.keys().copied().filter(on_ring).collect();
+    if cells.len() != 6 * usize::from(radius) {
+        return None;
+    }
+    let offset = |from: HexCoord, to: HexCoord| {
+        (
+            i32::from(to.q) - i32::from(from.q),
+            i32::from(to.r) - i32::from(from.r),
+        )
+    };
+    cells
+        .iter()
+        .map(|&cell| {
+            let beside = |face: HexFace| grid.neighbor(cell, face);
+            let along: Vec<HexFace> = HexFace::LATERAL
+                .into_iter()
+                .filter(|&face| beside(face).is_some_and(|next| on_ring(&next)))
+                .collect();
+            let inward: Vec<HexFace> = HexFace::LATERAL
+                .into_iter()
+                .filter(|&face| {
+                    beside(face)
+                        .is_some_and(|next| lateral_distance(next, centre) + 1 == u32::from(radius))
+                })
+                .collect();
+            // The way round: the neighbour on the edge that turns about the centre one
+            // way, by the sign of the turn from the centre to here to there.
+            let (out_q, out_r) = offset(centre, cell);
+            let ahead = *along.iter().find(|&&face| {
+                beside(face).is_some_and(|next| {
+                    let (step_q, step_r) = offset(cell, next);
+                    out_q * step_r - out_r * step_q > 0
+                })
+            })?;
+            let adjacent = |a: HexFace, b: HexFace| {
+                (a.index() + 1) % 6 == b.index() || (b.index() + 1) % 6 == a.index()
+            };
+            let door = match inward.as_slice() {
+                [only] => *only,
+                _ => *inward.iter().find(|&&face| adjacent(face, ahead))?,
+            };
+            let doors = along
+                .iter()
+                .chain(std::iter::once(&door))
+                .fold(0u8, |doors, &face| doors | lateral_bit(face));
+            authored_hall(cell, doors)
+        })
+        .collect()
 }

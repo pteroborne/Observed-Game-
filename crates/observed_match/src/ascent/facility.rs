@@ -201,8 +201,9 @@ impl AscentRules {
     }
 
     /// [`Self::new`], with an opening (`ascent::plan`): floor one laid out for the
-    /// Architects to build, each team in a corner of its own, and the bodies standing for
-    /// [`OPENING_TICKS`](super::plan::OPENING_TICKS) while the routes are laid.
+    /// Architects to build, each team in a corner of its own. On the hexagon a ring road
+    /// runs round the edge and everyone moves from the first tick; elsewhere the bodies
+    /// stand for [`OPENING_TICKS`](super::plan::OPENING_TICKS) while the routes are laid.
     pub fn with_opening(
         physical: &mut HexWfcMatch,
         seed: u64,
@@ -227,7 +228,7 @@ impl AscentRules {
             hand.deck.deal_tiles();
         }
         let sim = &mut rules.session.sim;
-        sim.opening_until = super::plan::OPENING_TICKS;
+        sim.opening_until = floor.planning;
         sim.opening_stair = Some(floor.stair);
         sim.opening_hexagon = floor.hexagon;
         let team = |room: &super::plan::OpeningRoom| super::sim::TeamId(room.team.0);

@@ -1,11 +1,11 @@
 //! The opening, as the players see it (`observed_match::ascent::plan`).
 //!
-//! A match opens with ninety seconds in which the bodies stand and the Architects lay
-//! floor one's route from each team's corner to the stair. A body sees a banner, top
-//! centre under the notice line: the clock, and how far its Architect's route is from the
-//! stair. It stays, without the clock, while the route is still short after the opening,
-//! so a team walking up to an unfinished route knows why it stops. The Architect reads the
-//! same words on the desk (`architect::readout`).
+//! On the hexagon a ring road runs round floor one's edge, and everyone moves from the
+//! first tick: the Observers run the ring while their Architect builds a way in from it to
+//! the stair. Elsewhere the match opens with ninety seconds in which the bodies stand and
+//! the Architects lay the route. A body sees a banner, top centre under the notice line:
+//! the clock while there is one, and how far its Architect's route is from the stair, until
+//! it is open. The Architect reads the same words on the desk (`architect::readout`).
 //!
 //! The opening's wonders and lairs are news to a body as they happen: a notice when a team
 //! claims a wonder, saying what it gives the body's own Architect, and a warning when a
@@ -39,12 +39,23 @@ pub(super) fn route(gap: Option<u32>) -> Option<String> {
     }
 }
 
-/// What the banner says to a body, given the clock (while the opening lasts) and its
-/// team's gap; `None` when there is nothing to say.
+/// What the banner says to a body, given the clock (while the opening lasts), its team's
+/// gap, and whether floor one has a ring road to run; `None` when there is nothing to say.
 #[must_use]
-pub(super) fn banner(ticks_left: Option<u64>, gap: Option<u32>) -> Option<(String, String)> {
+pub(super) fn banner(
+    ticks_left: Option<u64>,
+    gap: Option<u32>,
+    ring: bool,
+) -> Option<(String, String)> {
     let route = route(gap);
     match ticks_left {
+        None if ring && gap.is_some_and(|tiles| tiles > 0) => Some((
+            "RUN THE RING".to_owned(),
+            format!(
+                "Your Architect is building the way in to the stair.\n{}",
+                route.unwrap_or_default()
+            ),
+        )),
         Some(left) => Some((
             format!("PLANNING  {}", clock(left)),
             format!(
@@ -239,6 +250,9 @@ pub(super) fn sync(
             banner(
                 ascent.opening().map(|(_, left)| left),
                 ascent.rules().opening_gap(team),
+                ascent
+                    .opening_floor()
+                    .is_some_and(|floor| !floor.ring.is_empty()),
             )
         });
     let wanted = if said.is_some() {
@@ -292,15 +306,25 @@ mod tests {
     /// After the opening the banner stays only while the route is short.
     #[test]
     fn the_banner_outlives_the_clock_only_while_the_route_is_short() {
-        let (title, detail) = banner(Some(600), Some(3)).expect("in the opening");
+        let (title, detail) = banner(Some(600), Some(3), false).expect("in the opening");
         assert_eq!(title, "PLANNING  0:10");
         assert!(detail.ends_with("ROUTE: 3 TILES TO THE STAIR"));
         assert_eq!(
-            banner(None, Some(2)).map(|(t, _)| t).as_deref(),
+            banner(None, Some(2), false).map(|(t, _)| t).as_deref(),
             Some("THE ROUTE IS NOT FINISHED")
         );
-        assert_eq!(banner(None, Some(0)), None);
-        assert_eq!(banner(None, None), None);
+        assert_eq!(banner(None, Some(0), false), None);
+        assert_eq!(banner(None, None, false), None);
+    }
+
+    /// On the ring there is no clock: a body is told to run the ring while the way in is
+    /// built, and nothing once it is open.
+    #[test]
+    fn on_the_ring_a_body_runs_it_while_the_way_in_is_built() {
+        let (title, detail) = banner(None, Some(4), true).expect("a route to wait for");
+        assert_eq!(title, "RUN THE RING");
+        assert!(detail.ends_with("ROUTE: 4 TILES TO THE STAIR"), "{detail}");
+        assert_eq!(banner(None, Some(0), true), None);
     }
 
     /// A body in an opening match sees the clock and its route; at the desk, the desk
@@ -403,7 +427,11 @@ mod tests {
 
     #[test]
     fn everything_it_prints_is_ascii() {
-        let printed = [banner(Some(5400), Some(12)), banner(None, Some(1))];
+        let printed = [
+            banner(Some(5400), Some(12), false),
+            banner(None, Some(1), false),
+            banner(None, Some(4), true),
+        ];
         for (title, detail) in printed.into_iter().flatten() {
             assert!(title.is_ascii() && detail.is_ascii(), "{title} / {detail}");
         }

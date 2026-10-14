@@ -187,5 +187,7 @@ pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, Openin
         hexagon: None,
         wonders: Vec::new(),
         lairs: Vec::new(),
+        ring: Vec::new(),
+        planning: super::OPENING_TICKS,
     })
 }

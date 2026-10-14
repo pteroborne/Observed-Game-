@@ -60,7 +60,9 @@ use crate::protocol::WireIntent;
 /// build over, so the same launch makes a different facility.
 /// Version 25: a team's mismatched tile is refused (Ascent input 10).
 /// Version 26: every deck deals T junctions (Ascent input 11).
-pub const LAN_PROTOCOL_VERSION: u16 = 26;
+/// Version 27: floor one's ring road, built at launch, and no planning phase on it
+/// (Ascent input 12).
+pub const LAN_PROTOCOL_VERSION: u16 = 27;
 pub const DEFAULT_LAN_PORT: u16 = 47_624;
 pub const MAX_DATAGRAM: usize = 1_200;
 pub const INPUT_LEAD_TICKS: u64 = 3;

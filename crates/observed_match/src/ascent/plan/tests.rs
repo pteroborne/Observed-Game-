@@ -351,10 +351,36 @@ fn a_rescued_body_comes_back_to_its_own_corner() {
     let caught = PlayerId(0);
     let team = game.physical().players[&caught].team;
     game.physical_mut().jail(caught);
-    // Its teammate stands in their corner, the team's lobby, and brings it out.
+    // Its teammate stands in their corner, the team's lobby, and brings it out: told to
+    // stand, as everyone runs the ring from the first tick.
     let mut driver = HexBotDriver::new();
-    for _ in 0..40 {
-        play(&mut game, &mut driver, 60);
+    for _ in 0..40 * 60 {
+        let tick = game.rules().tick + 1;
+        let commands = game
+            .physical()
+            .players
+            .keys()
+            .map(|&p| {
+                let command = if game.physical().players[&p].team == team && p != caught {
+                    crate::hex_wfc::HexPlayerCommand::default()
+                } else {
+                    game.ascent()
+                        .bot_body_command(game.physical(), &mut driver, p)
+                };
+                (p, command)
+            })
+            .collect();
+        let bodies = HexInputFrame {
+            version: HEX_INPUT_VERSION,
+            tick,
+            commands,
+        };
+        let seats = InputFrame {
+            version: ASCENT_INPUT_VERSION,
+            tick,
+            commands: BTreeMap::new(),
+        };
+        game.step(&bodies, &seats).expect("a bot frame steps");
         let body = &game.physical().players[&caught];
         if body.in_facility() {
             assert_eq!(body.cell, floor.starts[&team]);
@@ -678,4 +704,61 @@ fn a_team_cannot_lay_a_mismatched_tile() {
         refusals.get(&seat),
         Some(&Refusal::Architect(CommandRefusal::Mismatched))
     );
+}
+
+/// The hexagon's ring road: every cell of its edge built from the start, open to the two
+/// beside it on the edge and by exactly one doorway inward, the same on both halves; and
+/// nobody stands waiting, as the Observers run the ring while their Architects build.
+#[test]
+fn a_ring_road_runs_round_the_hexagon_from_the_first_tick() {
+    use observed_hex::HexFace;
+    let game = opened_hexagon(1);
+    let floor = game.ascent().opening_floor().expect("an opening").clone();
+    let (centre, radius) = floor.hexagon.expect("the hexagon");
+    let rules = game.rules();
+    let grid = rules.world.config.grid();
+    assert_eq!(floor.ring.len(), 6 * usize::from(radius));
+    let on_ring: std::collections::BTreeSet<HexCoord> = floor.ring.iter().copied().collect();
+    for &cell in &floor.ring {
+        let placement = rules.world.placements[&cell];
+        assert!(placement.space.built(), "{cell:?} built");
+        let open: Vec<HexFace> = HexFace::LATERAL
+            .into_iter()
+            .filter(|&face| placement.is_open(face))
+            .collect();
+        let along = open
+            .iter()
+            .filter(|&&face| {
+                grid.neighbor(cell, face)
+                    .is_some_and(|n| on_ring.contains(&n))
+            })
+            .count();
+        let inward = open
+            .iter()
+            .filter(|&&face| {
+                grid.neighbor(cell, face)
+                    .is_some_and(|n| lateral_distance(n, centre) + 1 == u32::from(radius))
+            })
+            .count();
+        assert_eq!((along, inward, open.len()), (2, 1, 3), "{cell:?}");
+        // The half turn about the hub: the same cell, turned.
+        let q = 2 * i32::from(centre.q) - i32::from(cell.q);
+        let r = 2 * i32::from(centre.r) - i32::from(cell.r);
+        let turned = HexCoord {
+            q: u16::try_from(q).unwrap(),
+            r: u16::try_from(r).unwrap(),
+            level: 0,
+        };
+        let other = rules.world.placements[&turned];
+        assert_eq!(
+            other.doors,
+            ((placement.doors << 3) | (placement.doors >> 3)) & 0b11_1111,
+            "{cell:?} and {turned:?}"
+        );
+    }
+    for start in floor.starts.values() {
+        assert!(on_ring.contains(start), "a team starts on the ring");
+    }
+    assert!(!rules.in_opening(), "no one waits for a planning phase");
+    assert!(game.ascent().opening().is_none());
 }

@@ -28,7 +28,9 @@ use crate::hex_wfc::HexWfcMatch;
 mod fairest;
 mod hexagon;
 
-/// How long the opening lasts: ninety seconds at sixty ticks a second.
+/// How long an opening without a ring road lasts (`fairest`): ninety seconds at sixty
+/// ticks a second. The hexagon's ring replaces it (the 2026-10-13 playtest: "if we have
+/// the ring, then we don't need a setup phase").
 pub const OPENING_TICKS: u64 = 90 * 60;
 
 /// The kinds of wonder a team's sector holds, in the order they are placed.
@@ -64,6 +66,11 @@ pub struct OpeningFloor {
     pub hexagon: Option<(HexCoord, u16)>,
     pub wonders: Vec<OpeningRoom>,
     pub lairs: Vec<OpeningRoom>,
+    /// The ring road round the hexagon's edge, built from the start (`hexagon`).
+    pub ring: Vec<HexCoord>,
+    /// How long the bodies stand while the routes are laid: [`OPENING_TICKS`] without a
+    /// ring, none with one, whose Observers run the ring while their Architect builds.
+    pub planning: u64,
 }
 
 /// Why floor one could not be laid out for an opening.

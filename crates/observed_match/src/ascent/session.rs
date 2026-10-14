@@ -50,7 +50,10 @@ enum Scope {
 /// Version 10: a team's tile that would leave a mismatched doorway is refused, other
 /// than a repair that leaves fewer (`CommandRefusal::Mismatched`).
 /// Version 11: a T junction card (`TileShape::Tee`) is dealt in every district.
-pub const ASCENT_INPUT_VERSION: u16 = 11;
+/// Version 12: floor one's hexagon has a ring road and no planning phase, the Rogue is
+/// owed nothing in a match's first minute, and the bot Architect builds nearest its own
+/// bodies among plays as good.
+pub const ASCENT_INPUT_VERSION: u16 = 12;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;

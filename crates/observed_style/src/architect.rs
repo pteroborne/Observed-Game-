@@ -7,7 +7,7 @@
 //! Sealed rock is an opaque block. Anything between them would say "hole".
 use bevy::color::{Color, Mix};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Ord, PartialOrd)]
 pub enum Role {
     Background,
     Panel,

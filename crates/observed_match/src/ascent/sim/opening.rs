@@ -273,10 +273,11 @@ impl ArchitectLab {
         // as the Opening Lab's bot does (its rewards outlast the floor). Out of the way is
         // the route through the wonder against the route straight on, so a wonder near the
         // route but behind it is one the bot leaves; and one the route is already passing
-        // costs nothing, so the bot keeps to it once started. Only while the opening lasts:
-        // once the bodies walk, a detour is tiles the Rogue is owed for while they wait at
-        // an unfinished route, and they claim what a short walk reaches anyway (seed 5 of
-        // the production run chained a dozen tiles of detours with its route four short).
+        // costs nothing, so the bot keeps to it once started. Where the floor has a planning
+        // phase, only during it: once the bodies walk there, a detour is tiles the Rogue is
+        // owed for while they wait at an unfinished route (seed 5 of the production run
+        // chained a dozen tiles of detours with its route four short). On the ring there is
+        // none, and the bodies run the ring meanwhile.
         let frontier = self.frontier(&ground);
         let stair_goal = self.opening_goal(stair);
         let to_stair = self.build_distances(&stair_goal.1);
@@ -291,7 +292,7 @@ impl ArchitectLab {
             .wonders
             .iter()
             .filter(|wonder| {
-                self.in_opening()
+                (self.opening_until == 0 || self.in_opening())
                     && !self.has_reward(team, wonder.kind)
                     && wonder.claimed_by.is_none_or(|owner| owner == team)
                     && !wonder.cells.iter().any(|cell| ground.contains(cell))
@@ -420,9 +421,16 @@ impl ArchitectLab {
                     return None;
                 };
                 // Into a lair only when nothing else will do; and the route finished
-                // before any wonder, however near.
+                // before any wonder, however near. Between plays as good, the one nearest
+                // the team's own bodies: on the ring every team's ground is the whole edge,
+                // and without it both would build out from the same doorway.
                 let opens_lair = opens_onto(&placement, &|next| lair.contains(&next));
                 let finishes = opens_onto(&placement, &|next| stair_goal.0.contains(&next));
+                let near_own = own
+                    .iter()
+                    .map(|&cell| lateral_distance(cell, placement.coord))
+                    .min()
+                    .unwrap_or(u32::MAX);
                 Some((
                     (
                         opens_lair,
@@ -430,6 +438,7 @@ impl ArchitectLab {
                         tier,
                         at,
                         usize::MAX - ahead,
+                        near_own,
                         command_key(command),
                     ),
                     command,

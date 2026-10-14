@@ -275,6 +275,7 @@ mod fit;
 mod input;
 mod overlay;
 mod pad;
+mod paths;
 mod pick;
 mod readout;
 mod requests;
@@ -303,7 +304,7 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         stack::frame,
         building::clear,
         building::draw,
-        board::draw_marks,
+        (board::draw_marks, paths::draw),
         overlay::draw,
         feedback::build_in,
         feedback::pulse,
@@ -328,6 +329,7 @@ pub(super) fn cleanup(mut commands: Commands) {
     commands.remove_resource::<stack::Stack>();
     commands.remove_resource::<cards::CardArt>();
     commands.remove_resource::<building::Building>();
+    commands.remove_resource::<paths::Paths>();
     commands.remove_resource::<fit::HandFit>();
 }
 
@@ -398,10 +400,14 @@ fn refresh_rogue(
 fn init_building(
     mut commands: Commands,
     building: Option<Res<building::Building>>,
+    paths: Option<Res<paths::Paths>>,
     fit: Option<Res<fit::HandFit>>,
 ) {
     if building.is_none() {
         commands.init_resource::<building::Building>();
+    }
+    if paths.is_none() {
+        commands.init_resource::<paths::Paths>();
     }
     if fit.is_none() {
         commands.init_resource::<fit::HandFit>();

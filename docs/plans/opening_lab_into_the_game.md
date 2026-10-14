@@ -313,3 +313,41 @@ narrower: corridor, 60-degree bend, Y junction, X hall.
   Guardians.
 
 Ascent input version 11, LAN protocol 26.
+
+### The ring road, in place of the planning phase (2026-10-13)
+
+- **The ring** (`plan::hexagon::ring_road`). The 48 cells of the hexagon's edge are built
+  at launch. Each side cell is a T: open to the two cells beside it on the edge, and
+  inward by the face beside the one it leads on by, going round one way, the same on
+  every side, so the half turn that makes the floor fair keeps it. Each of the six corners
+  is open both ways round and straight in. Both teams start on it, east and west, and
+  their corner is still where a caught body comes back.
+- **No planning phase on the hexagon.** `OpeningFloor::planning` is 0 there, so nobody
+  stands and nothing is unwarded: the Observers run the ring while their Architect
+  builds inward from it. A body without an open route sees `RUN THE RING`, and its route's
+  length. A floor without a hexagon (`fairest`) keeps the ninety seconds.
+- **The Rogue's grace** (`ROGUE_GRACE_TICKS`, a minute). Owed from the first play, the
+  Rogue opened both lairs onto the ring within twenty seconds, minors loose where the
+  bodies were running before any route existed; on seed 3 it laid 32 tiles and one team
+  never climbed.
+- **The bots.** Every team's ground is now the whole ring, so between plays as good the
+  bot Architect takes the one nearest its own bodies; without that, both teams would build
+  out from the same doorway. Wonder detours, kept to the planning phase last round, run
+  whenever the floor has none.
+- **Measured** (`opening_balance_on_production_seeds`): both teams climb on all six seeds,
+  the first at 66 to 80 seconds and the second at 92 to 152, each claiming one to three
+  rewards (on seed 2 the west team claims none). The bots finish inside the Rogue's grace
+  minute, so it is owed nothing and no lair opens. A human's slower, more open route will
+  owe it: the playtest's question. Mirrored teams finish up to 72 seconds apart (seed 1);
+  the lab's bar was within seconds.
+
+### The board (2026-10-13)
+
+- **Roads** (`architect::paths`). Every hall on the floor in view carries a flat ribbon
+  from its centre out through each open doorway, the shape its card shows, and a dark
+  edge, so tiles read as pieces laid side by side and a route reads as a road. Coloured by
+  who laid it: the desk's team cyan, a rival amber, the Rogue red, the building's own (the
+  ring, the hub) light grey. The key says so in one line. ([the desk with the ring](../evidence/opening_2026_10_13/ring-roads-desk.png),
+  twenty seconds in.)
+
+Ascent input version 12, LAN protocol 27.

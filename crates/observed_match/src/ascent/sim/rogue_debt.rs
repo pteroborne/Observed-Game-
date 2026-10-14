@@ -24,6 +24,12 @@ use super::{ARCHITECT_COOLDOWN_TICKS, ArchitectLab, ObserverState, TeamId, TileS
 /// How many cooldowns a loyal tile is fresh for: the Rogue builds beside none younger.
 pub const STALE_COOLDOWNS: u64 = 2;
 
+/// How long the Rogue lets a match run before it is owed anything: a minute. With the
+/// ring road there is no planning phase, and owed from the first play it opened both lairs
+/// onto the ring within twenty seconds, minors loose where the Observers were running
+/// before any route existed (the production seeds, 2026-10-13).
+pub const ROGUE_GRACE_TICKS: u64 = 60 * 60;
+
 impl ArchitectLab {
     /// Whether the Rogue builds by debt here: on an opening's floor, against a bot Rogue.
     #[must_use]
@@ -35,8 +41,9 @@ impl ArchitectLab {
     /// onto open ground; and stamp the cell's age.
     pub(crate) fn owe_rogue(&mut self, team: TeamId, placement: HexPlacement) {
         self.built_at.insert(placement.coord, (team, self.tick));
-        // The opening is planning: it owes the Rogue nothing, as it raises no pressure.
-        if !self.rogue_by_debt() || self.in_opening() {
+        // The opening is planning: it owes the Rogue nothing, as it raises no pressure;
+        // nor does a match's first minute.
+        if !self.rogue_by_debt() || self.in_opening() || self.tick < ROGUE_GRACE_TICKS {
             return;
         }
         let grid = self.world.config.grid();
@@ -302,6 +309,7 @@ mod tests {
     #[test]
     fn a_tile_owes_the_rogue_a_tile_per_doorway_it_leaves_open() {
         let mut sim = lab();
+        sim.tick = ROGUE_GRACE_TICKS;
         let placement = open_tile(&sim);
         let grid = sim.world.config.grid();
         let open = HexFace::LATERAL
@@ -318,6 +326,17 @@ mod tests {
             .count();
         sim.owe_rogue(TeamId(0), placement);
         assert_eq!(sim.rogue_debt[&TeamId(0)], u32::try_from(open).unwrap());
+        assert_eq!(sim.built_at[&placement.coord], (TeamId(0), sim.tick));
+    }
+
+    /// A match's first minute owes the Rogue nothing, though it still dates the tile.
+    #[test]
+    fn the_rogue_is_owed_nothing_in_a_matchs_first_minute() {
+        let mut sim = lab();
+        sim.tick = ROGUE_GRACE_TICKS - 1;
+        let placement = open_tile(&sim);
+        sim.owe_rogue(TeamId(0), placement);
+        assert_eq!(sim.rogue_debt.get(&TeamId(0)).copied().unwrap_or(0), 0);
         assert_eq!(sim.built_at[&placement.coord], (TeamId(0), sim.tick));
     }
 
