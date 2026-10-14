@@ -59,6 +59,12 @@ impl ArchitectLab {
         command: ArchitectCommand,
         team: TeamId,
     ) -> Result<(), CommandRefusal> {
+        // Judged after the ordinary rules, so a play refused for its cooldown says so.
+        if self.refusal(command).is_none()
+            && let Some(refusal) = self.mismatch_refusal(command, &self.deck)
+        {
+            return Err(refusal);
+        }
         self.submit_for_faction(command, Some(team))?;
         // A tile owes the Rogue its open doorways (`rogue_debt`), and a rebuilt Rogue tile
         // is the team's now.
@@ -86,6 +92,34 @@ impl ArchitectLab {
             }
         }
         Ok(())
+    }
+
+    /// [`CommandRefusal::Mismatched`] for a team's tile, played from `deck`, whose
+    /// doorways would disagree with a built neighbour's or open onto a retracted hole. A
+    /// repair that leaves fewer mismatches than the cell has now is allowed: it is how a
+    /// collapse the Rogue started is closed, a doorway at a time.
+    #[must_use]
+    pub(crate) fn mismatch_refusal(
+        &self,
+        command: ArchitectCommand,
+        deck: &super::Deck,
+    ) -> Option<CommandRefusal> {
+        let ArchitectCommand::Play {
+            card,
+            target,
+            rotation,
+        } = command
+        else {
+            return None;
+        };
+        let super::CardKind::Tile(shape) = deck.hand.iter().find(|held| held.id == card)?.kind
+        else {
+            return None;
+        };
+        self.world.placements.get(&target)?;
+        let placement = self.played_placement(shape, target, rotation);
+        let (before, after) = self.mismatches_around(&[placement]);
+        (after > 0 && after >= before).then_some(CommandRefusal::Mismatched)
     }
 
     /// Claim every wonder an Active Observer stands in, for its team: the first team in

@@ -254,3 +254,62 @@ Ascent input version 8, LAN protocol 22.
   cleared now (`the_opening_floor_starts_without_a_contradiction`).
 
 Ascent input version 9, LAN protocol 24.
+
+## After the 2026-10-13 playtest
+
+Will's notes, after playing Phase 1:
+
+1. The board is too washed out to tell what a tile is: it needs texture or an overlay.
+2. Floor one needs the lab's ring road.
+3. Tiles kept going back to the void after he placed them, and nothing said why.
+4. With the ring there is no need for a setup phase: the Observers run the ring while
+   the Architects build.
+
+Decisions (Will, 2026-10-13):
+
+- **Mismatches:** a team's tile that would leave a mismatched doorway is refused. Only
+  the Rogue starts a collapse.
+- **The ring:** author a T junction (two doorways opposite and one to the side) so that
+  every ring cell opens inward, as in the lab, and deal it as a card.
+
+Order: the collapse (3), the T junction, the ring in place of the opening (2, 4), then
+the board (1).
+
+### The collapse (2026-10-13)
+
+What happened: a doorway that meets a wall, or a hole, is a contradiction, and every
+three seconds the contradiction nearest where it started retracts. The hole it leaves
+makes every tile with a doorway onto it a contradiction too, so a collapse runs along a
+route until each open doorway is closed. The desk marked every legal cell green,
+mismatched plays included, and during the opening the route line hid the collapse clock.
+
+- **Refused** (`CommandRefusal::Mismatched`): a team's tile whose doorways would not meet
+  a built neighbour's, or would open onto a retracted hole. A repair that leaves fewer
+  mismatches than the cell has now is still allowed, so a collapse the Rogue starts can
+  be closed a doorway at a time. Green on the desk now means safe.
+- **Shown:** while a tile on the desk's floor is due to retract, the side panel leads with
+  the clock (`COLLAPSE IN 2.4 S: BEACON TILE GOES`), ahead of the route, and a red beacon
+  breathes over the tile that goes next.
+
+Ascent input version 10, LAN protocol 25.
+
+### The T junction (2026-10-13)
+
+No authoring was needed. Every pattern of two to four doorways already has geometry in
+every district: the solver can demand any of them, and the coverage gate
+(`every_district_covers_every_wfc_geometry_demand_with_its_own_geometry`) holds each
+district to it. The base `hall_junction_3way` module is itself a T. Only the cards were
+narrower: corridor, 60-degree bend, Y junction, X hall.
+
+- **The card:** `TileShape::Tee`, "T JUNCTION / 3 ways, a T", two to a district in every
+  deck, the Rogue's included. The Y junction's line now reads "3 ways, a Y". The card's
+  picture is the district's own T, drawn like every other tile card.
+- **Still no wide-turn card.** The corpus renders the 120-degree turn as well. It would
+  remove the last doorstep trap (`a_doorstep_no_tile_can_finish_is_not_the_way_in` now
+  walls off the cell where a T would have reached), but it was not asked for.
+- **A test made deterministic:** `darkness_ends_a_match_only_when_it_is_the_objective`
+  relied on the bots' play happening to darken the floors before the Rogue purged. With
+  the new deck it purged first, and the test went vacuous. It now starts dark, with no
+  Guardians.
+
+Ascent input version 11, LAN protocol 26.

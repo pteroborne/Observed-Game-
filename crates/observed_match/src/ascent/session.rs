@@ -47,7 +47,10 @@ enum Scope {
 /// Version 9: the Rogue's debt tiles meet every built neighbour doorway for doorway, and
 /// the bot Architect detours to wonders during the opening alone, finishes before any
 /// detour, digs for the last tile, and routes only through doorsteps a tile can finish.
-pub const ASCENT_INPUT_VERSION: u16 = 9;
+/// Version 10: a team's tile that would leave a mismatched doorway is refused, other
+/// than a repair that leaves fewer (`CommandRefusal::Mismatched`).
+/// Version 11: a T junction card (`TileShape::Tee`) is dealt in every district.
+pub const ASCENT_INPUT_VERSION: u16 = 11;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;
@@ -314,6 +317,7 @@ impl AscentSession {
                 // seen still bounds the actors it knows of, not the structure.
                 self.sim
                     .refusal_in_context(command, &hand.deck, cooldown(hand.cooldown), None)
+                    .or_else(|| self.sim.mismatch_refusal(command, &hand.deck))
                     .map(Refusal::Architect)
             }
             _ => Some(Refusal::WrongRole),

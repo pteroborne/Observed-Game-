@@ -290,6 +290,10 @@ pub(super) fn draw_marks(
         lair.released.is_some().hash(&mut hasher);
     }
     rules.rogue_tiles.hash(&mut hasher);
+    let collapse = rules
+        .next_retraction()
+        .filter(|cell| cell.level == floor && rules.next_retraction_tick.is_some());
+    collapse.hash(&mut hasher);
     for (key, state) in &rules.doors {
         (key.cell, key.face, *state == DoorState::Open).hash(&mut hasher);
     }
@@ -447,9 +451,10 @@ pub(super) fn draw_marks(
         ));
     }
 
-    // The Rogue's directive: a red beacon over the cell its Guardians are walking to,
-    // breathing until one arrives.
-    if let Some(cell) = directed {
+    // Red beacons, breathing: over the next tile to retract while the collapse clock runs
+    // (`readout::collapse_due` says when), and over the cell the Rogue's directive sends
+    // its Guardians to, until one arrives.
+    for cell in collapse.into_iter().chain(directed) {
         commands.spawn((
             BoardMark,
             Pulse {

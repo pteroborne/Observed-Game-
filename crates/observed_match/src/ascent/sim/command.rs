@@ -63,6 +63,11 @@ pub enum CommandRefusal {
     OutsideFloor,
     /// A tile with its back to a doorway of a stair, or of an opening's hub.
     WallsOffStair,
+    /// A team's tile whose doorways would disagree with a built neighbour's, or open onto
+    /// a retracted hole, other than a repair that leaves fewer: a contradiction, which
+    /// retracts tiles until it is closed. Only the Rogue builds one (the 2026-10-13 playtest: a team's own mismatch set its route
+    /// retracting under it, tile after tile, with nothing on the desk saying why).
+    Mismatched,
 }
 
 impl CommandRefusal {
@@ -89,6 +94,9 @@ impl CommandRefusal {
             Self::GeneratorDoorway => "the generator room's doorways stay open to every team",
             Self::OutsideFloor => "that is solid rock, outside the floor",
             Self::WallsOffStair => "it would wall off the way up: open a doorway onto the stair",
+            Self::Mismatched => {
+                "its doorways would not meet its neighbours': turn it until every doorway matches"
+            }
             Self::FixedStructure => "rooms and stairs are built whole and cannot be rewritten",
             Self::Unbuildable => "no authored tile has that shape",
             Self::RogueOnly => "only the Rogue directs the Guardians or installs sensors",

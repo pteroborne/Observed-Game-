@@ -80,22 +80,33 @@ pub enum TileShape {
     DeadEnd,
     Corridor,
     Bend,
+    /// Three doorways, one apart: a Y.
     Junction,
     Hall,
+    /// Three doorways, two of them opposite: a T, the shape of every side of the opening
+    /// floor's ring road (`plan::hexagon`), and so the way a route leaves it.
+    Tee,
 }
 
 impl TileShape {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::DeadEnd,
         Self::Corridor,
         Self::Bend,
         Self::Junction,
         Self::Hall,
+        Self::Tee,
     ];
 
     /// The shapes the authored corpus builds as a flat hall. It has no one-door hall, so a
     /// first-person facility deals no dead end.
-    pub const AUTHORED: [Self; 4] = [Self::Corridor, Self::Bend, Self::Junction, Self::Hall];
+    pub const AUTHORED: [Self; 5] = [
+        Self::Corridor,
+        Self::Bend,
+        Self::Junction,
+        Self::Hall,
+        Self::Tee,
+    ];
 
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -105,6 +116,7 @@ impl TileShape {
             Self::Bend => "bend / 2",
             Self::Junction => "junction / 3",
             Self::Hall => "hall / 4",
+            Self::Tee => "tee / 3",
         }
     }
 
@@ -113,7 +125,7 @@ impl TileShape {
         match self {
             Self::DeadEnd | Self::Corridor => HexArchetype::Straight,
             Self::Bend => HexArchetype::Corner,
-            Self::Junction | Self::Hall => HexArchetype::Junction,
+            Self::Junction | Self::Hall | Self::Tee => HexArchetype::Junction,
         }
     }
 
@@ -125,6 +137,7 @@ impl TileShape {
             Self::Bend => 0b00_0011,
             Self::Junction => 0b01_0101,
             Self::Hall => 0b01_1011,
+            Self::Tee => 0b00_1011,
         }
     }
 

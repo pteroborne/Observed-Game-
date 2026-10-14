@@ -47,6 +47,19 @@ type Panel<'w, 's> = Query<
     (With<CardPanel>, Without<Slot>, Without<DeskButton>),
 >;
 
+/// Seconds until the next tile on `floor` retracts, while one is due there.
+#[must_use]
+pub(super) fn collapse_due(
+    rules: &observed_match::ascent::sim::ArchitectLab,
+    floor: u8,
+) -> Option<f64> {
+    rules
+        .next_retraction()
+        .filter(|cell| cell.level == floor)
+        .and(rules.next_retraction_tick)
+        .map(|due| due.saturating_sub(rules.tick) as f64 / 60.0)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn sync(
     desk: Res<ArchitectDesk>,
@@ -117,6 +130,10 @@ pub(super) fn sync(
             },
             // The route's progress while the opening lasts or the route is short; then the
             // floor's pressure.
+            // A collapse on this floor outranks everything: its clock, and where.
+            Line::Pressure if let Some(seconds) = collapse_due(rules, desk.floor) => {
+                (words::collapse(seconds), Role::Guardian)
+            }
             Line::Pressure
                 if !desk.rogue
                     && let Some(line) = crate::hex_wfc::opening::route(
@@ -137,24 +154,13 @@ pub(super) fn sync(
                 ),
                 Role::Text,
             ),
-            Line::Pressure => {
-                let pressure = rules.economy.disturbance(desk.floor);
-                let warning = rules
-                    .next_retraction()
-                    .filter(|cell| cell.level == desk.floor)
-                    .and(rules.next_retraction_tick)
-                    .map(|due| {
-                        format!(
-                            "  /  RETRACTS IN {:.1} S",
-                            due.saturating_sub(rules.tick) as f64 / 60.0
-                        )
-                    })
-                    .unwrap_or_default();
-                (
-                    format!("FLOOR PRESSURE {pressure} / 100{warning}"),
-                    Role::Guardian,
-                )
-            }
+            Line::Pressure => (
+                format!(
+                    "FLOOR PRESSURE {} / 100",
+                    rules.economy.disturbance(desk.floor)
+                ),
+                Role::Guardian,
+            ),
             Line::Rewards if rules.wonders.is_empty() && !rules.rogue_by_debt() => {
                 (String::new(), Role::Muted)
             }

@@ -17,6 +17,7 @@ pub(super) const fn card_name(kind: CardKind) -> &'static str {
         CardKind::Tile(TileShape::Bend) => "TURN",
         CardKind::Tile(TileShape::Junction) => "JUNCTION",
         CardKind::Tile(TileShape::Hall) => "HALL",
+        CardKind::Tile(TileShape::Tee) => "T JUNCTION",
         CardKind::Door => "DOOR",
         CardKind::Station => "STATION",
         CardKind::Stair => "STAIR",
@@ -40,8 +41,9 @@ pub(super) const fn card_detail(kind: CardKind) -> &'static str {
         CardKind::Tile(TileShape::DeadEnd) => "1 way: a pocket",
         CardKind::Tile(TileShape::Corridor) => "2 ways, straight",
         CardKind::Tile(TileShape::Bend) => "2 ways, turning",
-        CardKind::Tile(TileShape::Junction) => "3 ways",
+        CardKind::Tile(TileShape::Junction) => "3 ways, a Y",
         CardKind::Tile(TileShape::Hall) => "4 ways",
+        CardKind::Tile(TileShape::Tee) => "3 ways, a T",
         CardKind::Door => "on a doorway",
         CardKind::Station => "recharges your team on a powered floor",
         CardKind::Stair => "climbs a floor",
@@ -182,6 +184,13 @@ pub(super) const fn controls(pad: bool, rogue: bool) -> &'static str {
     }
 }
 
+/// The collapse warning: the tile under the red beacon retracts in `seconds`, and one
+/// more every three seconds, until every unmatched doorway (a red ring) is closed.
+#[must_use]
+pub(super) fn collapse(seconds: f64) -> String {
+    format!("COLLAPSE IN {seconds:.1} S: BEACON TILE GOES\nClose the doorways in red rings")
+}
+
 /// What a claimed wonder gives its team's Architect, in a few words.
 #[must_use]
 pub(super) const fn reward(kind: WonderKind) -> &'static str {
@@ -283,6 +292,7 @@ mod tests {
             verdict(None),
             cooldown(90),
             rewards(&WonderKind::ALL, Some(4)),
+            collapse(2.5),
             owed_to_rogue(&[(0, 1), (1, 2)]),
         ];
         for pad in [false, true] {

@@ -550,10 +550,10 @@ fn opening_balance_on_production_seeds() {
 }
 
 /// A doorstep of the stair that no tile could finish a route through is not the way in.
-/// The corpus has no wide turn: beside the stair's foot, the hub's east doorstep reached
-/// from the south-east, with its east walled off, takes only a junction whose third doorway
-/// opens onto a cell boxed in by the stair, which nothing fills. Seed 6 left a bot one
-/// tile short there for good until the doorstep stopped counting.
+/// The cards have no wide turn: beside the stair's foot, the hub's east doorstep reached
+/// from the south-east, with its east walled off, takes only a Y junction whose third
+/// doorway opens onto a cell boxed in by the stair, which then needs a wide turn too. Seed
+/// 6 left a bot one tile short there for good until the doorstep stopped counting.
 #[test]
 fn a_doorstep_no_tile_can_finish_is_not_the_way_in() {
     use observed_facility::hex_wfc::authored_hall;
@@ -585,10 +585,15 @@ fn a_doorstep_no_tile_can_finish_is_not_the_way_in() {
             step(doorstep, HexFace::East),
             [HexFace::East, HexFace::NorthEast],
         ),
-        // ...and the cell between it and the stair is wanted from the east.
+        // ...and the cell between it and the stair is wanted from the east, and walled
+        // to the north-east, where a T junction would otherwise reach.
         (
             step(step(doorstep, HexFace::NorthEast), HexFace::East),
             [HexFace::East, HexFace::West],
+        ),
+        (
+            step(step(doorstep, HexFace::NorthEast), HexFace::NorthEast),
+            [HexFace::NorthWest, HexFace::SouthEast],
         ),
     ] {
         sim.rewrite(authored_hall(cell, door(&faces)).expect("a hall"));
@@ -609,4 +614,68 @@ fn the_opening_floor_starts_without_a_contradiction() {
         let contradictions: Vec<HexCoord> = game.rules().contradictions.iter().copied().collect();
         assert!(contradictions.is_empty(), "seed {seed}: {contradictions:?}");
     }
+}
+
+/// A team's tile whose doorways would not meet a built neighbour's is refused, at the desk
+/// and when it is played: only the Rogue starts a collapse. The 2026-10-13 playtest's
+/// Architect laid one where the desk showed green, and watched the route retract under it.
+#[test]
+fn a_team_cannot_lay_a_mismatched_tile() {
+    use crate::ascent::facility::architect_seat;
+    use crate::ascent::session::{Refusal, SeatCommand};
+    use crate::ascent::sim::CommandRefusal;
+    use observed_hex::HexFace;
+    let mut game = opened_hexagon(1);
+    let seat = architect_seat(observed_core::TeamId(0));
+    let rules = game.rules();
+    let grid = rules.world.config.grid();
+    // Any empty cell beside a built doorway, with a tile and turn that meets that doorway
+    // but turns a wall to another doorway or a doorway to another wall.
+    let hand = &game.session().hands[&TeamId(0)].deck.hand;
+    let mismatched = rules
+        .world
+        .placements
+        .keys()
+        .copied()
+        .filter(|cell| cell.level == 0)
+        .flat_map(|target| {
+            hand.iter().flat_map(move |card| {
+                (0..6).map(move |rotation| ArchitectCommand::Play {
+                    card: card.id,
+                    target,
+                    rotation,
+                })
+            })
+        })
+        .find(|&command| {
+            game.session().architect_refusal_when_ready(seat, command)
+                == Some(Refusal::Architect(CommandRefusal::Mismatched))
+        })
+        .expect("some play in hand would mismatch a neighbour");
+    let ArchitectCommand::Play { target, .. } = mismatched else {
+        unreachable!()
+    };
+    assert!(
+        HexFace::LATERAL
+            .into_iter()
+            .filter_map(|face| grid.neighbor(target, face))
+            .any(|next| rules.world.placements[&next].space.built()),
+        "beside the built floor"
+    );
+    let tick = game.rules().tick + 1;
+    let bodies = HexInputFrame {
+        version: HEX_INPUT_VERSION,
+        tick,
+        commands: BTreeMap::new(),
+    };
+    let seats = InputFrame {
+        version: ASCENT_INPUT_VERSION,
+        tick,
+        commands: BTreeMap::from([(seat, SeatCommand::Architect(mismatched))]),
+    };
+    let refusals = game.step(&bodies, &seats).expect("the frame steps");
+    assert_eq!(
+        refusals.get(&seat),
+        Some(&Refusal::Architect(CommandRefusal::Mismatched))
+    );
 }

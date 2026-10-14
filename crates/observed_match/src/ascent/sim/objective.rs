@@ -242,6 +242,17 @@ mod darkness_tests {
             let mut sim = ArchitectLab::for_mode(ArchitectMode::QuickClimb).unwrap();
             sim.objective = objective;
             sim.bot_architect = true;
+            // Dark from the start, so the hold completes on its own schedule rather than
+            // on whichever beat the bots' play happens to darken the floors: a deck dealt
+            // differently once let the Rogue purge before the hold completed, and the
+            // comparison went vacuous (2026-10-13, the T junction card).
+            let levels = sim.world.config.levels;
+            for level in 0..levels {
+                sim.cut_floor_power(level);
+            }
+            // And nobody caught: a purge would end either match first, and the question is
+            // only which objective the hold ends.
+            sim.guardians.clear();
             for _ in 0..200 {
                 if sim.outcome != MatchOutcome::Running {
                     break;

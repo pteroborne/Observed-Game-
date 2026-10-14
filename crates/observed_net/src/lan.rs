@@ -58,7 +58,9 @@ use crate::protocol::WireIntent;
 /// opening route changes (Ascent input 9).
 /// Version 24: an opening clears the floor-two landing of every floor-one climb its rooms
 /// build over, so the same launch makes a different facility.
-pub const LAN_PROTOCOL_VERSION: u16 = 24;
+/// Version 25: a team's mismatched tile is refused (Ascent input 10).
+/// Version 26: every deck deals T junctions (Ascent input 11).
+pub const LAN_PROTOCOL_VERSION: u16 = 26;
 pub const DEFAULT_LAN_PORT: u16 = 47_624;
 pub const MAX_DATAGRAM: usize = 1_200;
 pub const INPUT_LEAD_TICKS: u64 = 3;
