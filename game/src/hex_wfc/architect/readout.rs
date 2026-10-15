@@ -2,8 +2,9 @@
 //! brought up to date with the rules and the desk's state each frame.
 
 use bevy::prelude::*;
-use observed_match::ascent::sim::{ArchitectCommand, CardKind, ObserverState, floor_title};
+use observed_match::ascent::sim::{ArchitectCommand, CardKind, District, ObserverState};
 use observed_style::architect::{Role, color};
+use observed_style::board_theme::board_theme;
 
 use super::ArchitectDesk;
 use super::desk::{
@@ -82,6 +83,7 @@ pub(super) fn sync(
     });
     let playable = desk.aimed.is_some() && refusal == Some(None);
     let floors = rules.world.config.levels;
+    let theme = board_theme(District::for_floor(desk.floor, floors).register());
     let fit_of = |index: usize| fit.as_ref().and_then(|fit| fit.cards.get(index));
     // Somewhere else the card in hand fits, for the GO TO button.
     let elsewhere = lifted
@@ -135,14 +137,10 @@ pub(super) fn sync(
                 (line, if open { Role::Valid } else { Role::Selected })
             }
             Line::Floor => (
-                format!(
-                    "{:02} / {:02}   {}",
-                    desk.floor + 1,
-                    rules.world.config.levels,
-                    floor_title(desk.floor, rules.world.config.levels),
-                ),
+                format!("{:02} / {:02}   {}", desk.floor + 1, floors, theme.place),
                 Role::Text,
             ),
+            Line::Motto => (theme.motto.to_owned(), Role::Muted),
             Line::Pressure => (
                 format!(
                     "FLOOR PRESSURE {} / 100",
@@ -329,7 +327,12 @@ pub(super) fn sync(
         if **text != said {
             **text = said;
         }
-        tint.0 = color(role);
+        // The floor's name in its own accent: the desk is dressed as the floor in view.
+        tint.0 = if *line == Line::Floor {
+            theme.accent
+        } else {
+            color(role)
+        };
     }
 
     for (slot, mut visibility) in &mut cards {

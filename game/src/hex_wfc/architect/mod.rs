@@ -299,8 +299,11 @@ mod readout;
 mod requests;
 mod stack;
 mod table;
+mod tabletops;
 mod tokens;
 mod tray;
+mod weather;
+mod weaves;
 mod words;
 
 /// The desk's systems, in order: build, read the player, frame, draw.
@@ -324,7 +327,7 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         framing::frame,
         (stack::frame, tray::frame, tray::sync),
         building::clear,
-        (table::lay, building::draw, lamps::draw),
+        (table::lay, building::draw, lamps::draw, weather::gather),
         (board::draw_marks, paths::draw),
         overlay::draw,
         feedback::build_in,
@@ -339,6 +342,10 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
             hand::glyphs,
             chrome::sync,
             idle::animate,
+            // The floor's dress, alive: its weather, its tubes, the plan's shimmer.
+            weather::blow,
+            lamps::flicker,
+            building::shimmer,
         ),
         // Grouped: the system tuple's limit, and the scan feeds the readout.
         (fit::scan, readout::sync).chain(),
@@ -362,6 +369,8 @@ pub(super) fn cleanup(mut commands: Commands) {
     commands.remove_resource::<hand::Glyphs>();
     commands.remove_resource::<table::Table>();
     commands.remove_resource::<lamps::Lamps>();
+    commands.remove_resource::<weaves::Weaves>();
+    commands.remove_resource::<weather::Air>();
     commands.remove_resource::<tray::Tray>();
     commands.remove_resource::<fit::HandFit>();
 }
@@ -430,6 +439,7 @@ fn refresh_rogue(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn init_building(
     mut commands: Commands,
     building: Option<Res<building::Building>>,
@@ -438,7 +448,14 @@ fn init_building(
     table: Option<Res<table::Table>>,
     lamps: Option<Res<lamps::Lamps>>,
     fit: Option<Res<fit::HandFit>>,
+    dress: (Option<Res<weaves::Weaves>>, Option<Res<weather::Air>>),
 ) {
+    if dress.0.is_none() {
+        commands.init_resource::<weaves::Weaves>();
+    }
+    if dress.1.is_none() {
+        commands.init_resource::<weather::Air>();
+    }
     if building.is_none() {
         commands.init_resource::<building::Building>();
     }

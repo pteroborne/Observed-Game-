@@ -14,14 +14,15 @@ use bevy::camera::RenderTarget;
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
-use observed_content::ArchitectureRegister;
+
 use observed_hex::{HexFace, hex_origin};
-use observed_match::ascent::sim::{Card, CardKind};
+use observed_match::ascent::sim::{Card, CardKind, District};
 use observed_style::architect::{Role, color};
 
 use super::ArchitectDesk;
 use super::building;
 use super::pick;
+use super::weaves::Weaves;
 use crate::GameState;
 use crate::hex_wfc::sim::HexWfcRuntime;
 
@@ -64,8 +65,9 @@ pub(super) struct CardArt {
     pub images: [Handle<Image>; HAND],
     pub(super) shown: [Option<(Card, u8, bool)>; HAND],
     pub(super) spins: [Option<(f32, i8)>; HAND],
-    /// The floors' pattern, as the board's floors carry it (`cutaway::floor_pattern`).
-    pub(super) pattern: Handle<Image>,
+    /// The floor in view when they were drawn: a card for any floor shows its tile as it
+    /// would be built on the floor in view, in that floor's dress.
+    pub(super) floor: Option<u8>,
 }
 
 pub(super) fn setup(
@@ -76,7 +78,6 @@ pub(super) fn setup(
     if art.is_some() {
         return;
     }
-    let pattern = images.add(super::cutaway::floor_pattern());
     let images = std::array::from_fn(|slot| {
         let image = images.add(Image::new_target_texture(
             IMAGE.x,
@@ -118,9 +119,17 @@ pub(super) fn setup(
         images,
         shown: [None; HAND],
         spins: [None; HAND],
-        pattern,
+        floor: None,
     });
 }
+
+/// What the miniatures are built from.
+type CardAssets<'w> = (
+    ResMut<'w, Assets<Mesh>>,
+    ResMut<'w, Assets<StandardMaterial>>,
+    ResMut<'w, Assets<Image>>,
+    ResMut<'w, Weaves>,
+);
 
 /// Rebuild the miniature of every card that has changed, or turned.
 pub(super) fn sync(
@@ -128,17 +137,22 @@ pub(super) fn sync(
     (time, desk): (Res<Time>, Res<ArchitectDesk>),
     runtime: Res<HexWfcRuntime>,
     mut art: ResMut<CardArt>,
-    assets: (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
+    assets: CardAssets,
     mut cameras: Query<(&CardCamera, &mut Projection)>,
     models: Query<(Entity, &CardModel)>,
 ) {
-    let (mut meshes, mut materials) = assets;
+    let (mut meshes, mut materials, mut images, mut weaves) = assets;
     let Some(ascent) = runtime.ascent.as_ref() else {
         return;
     };
     let Some(hand) = desk.hand(ascent.session()) else {
         return;
     };
+    if art.floor != Some(desk.floor) {
+        art.floor = Some(desk.floor);
+        art.shown = [None; HAND];
+    }
+    let here = District::for_floor(desk.floor, ascent.rules().world.config.levels);
     for slot in 0..HAND {
         // A card in hand shows its tile as dealt; the one picked up, as it would be played.
         let lifted = desk.selected == Some(slot);
@@ -220,9 +234,11 @@ pub(super) fn sync(
             | CardKind::JadeNave
             | CardKind::SwitchingConcourse
             | CardKind::RainCourt => {
-                let register = card
-                    .district
-                    .map_or(ArchitectureRegister::ALL[0], |district| district.register());
+                let register = match card.kind {
+                    CardKind::Tile(_) | CardKind::Stair => here,
+                    _ => card.district.unwrap_or(here),
+                }
+                .register();
                 let physical = &runtime.match_state;
                 // The tile as the corpus builds it in this district: projected at a cell
                 // of the district - with a floor above it, for a stair - and moved from
@@ -269,7 +285,8 @@ pub(super) fn sync(
                         let material = materials.add(building::tile_material(
                             register,
                             floor,
-                            art.pattern.clone(),
+                            &mut weaves,
+                            &mut images,
                         ));
                         spawn(mesh, material, moved);
                     }

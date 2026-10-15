@@ -27,6 +27,7 @@ pub mod rain_court;
 
 pub mod architect;
 pub mod backrooms;
+pub mod board_theme;
 pub mod cosmetics;
 pub mod equipment;
 pub mod guardian;

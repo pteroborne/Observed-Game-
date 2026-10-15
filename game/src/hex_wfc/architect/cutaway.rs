@@ -3,13 +3,11 @@
 //! looking down at the isometric pitch (`building`, and the cards' and ghosts' miniatures).
 //!
 //! Floors carry texture coordinates in world space, so a floor's pattern runs on from one
-//! tile into the next (`building::floor_pattern`).
+//! tile into the next (`weaves`).
 
 use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use observed_hex::{TILE_LEVEL_HEIGHT, hex_origin};
 use observed_match::hex_wfc::{HexPiecePart, HexStructurePiece};
 use observed_style::architect::CUT_SURFACE_MULTIPLIER;
@@ -24,66 +22,6 @@ const WALL_CAP: f32 = 2.6;
 const NEAR_WALL_CAP: f32 = 1.5;
 /// How many metres of floor one repeat of the floor's pattern covers.
 pub(super) const PATTERN_METRES: f32 = 4.0;
-/// The pattern image's side, in pixels.
-const PATTERN_SIZE: u32 = 128;
-
-/// How light the floor's pattern is at a pixel of its image: flagstones two metres
-/// across, each a little lighter or darker than the next, a grout line between them and a
-/// fine grain over all. Near 1, so the floor's own colour shows through it (the 2026-10-15
-/// playtest asked for tiles in more detail at a closer zoom).
-#[must_use]
-pub(super) fn pattern_shade(x: u32, y: u32) -> f32 {
-    let stone = PATTERN_SIZE / 2;
-    let (sx, sy) = (x / stone, y / stone);
-    let (ix, iy) = (x % stone, y % stone);
-    let grout = ix < 2 || iy < 2;
-    // A hash of the stone, and of the pixel, the same every time.
-    let hash = |a: u32, b: u32| {
-        let mut h = a.wrapping_mul(0x9e37_79b9) ^ b.wrapping_mul(0x85eb_ca6b);
-        h ^= h >> 15;
-        h = h.wrapping_mul(0x2c1b_3c6d);
-        h ^= h >> 12;
-        #[allow(clippy::cast_precision_loss)]
-        let unit = (h % 1000) as f32 / 1000.0;
-        unit
-    };
-    if grout {
-        0.62
-    } else {
-        0.9 + 0.08 * hash(sx + 7, sy + 13) + 0.04 * (hash(x, y) - 0.5)
-    }
-}
-
-/// The floor's pattern, repeating (`pattern_shade`).
-#[must_use]
-pub(super) fn floor_pattern() -> Image {
-    let mut pixels = Vec::with_capacity((PATTERN_SIZE * PATTERN_SIZE * 4) as usize);
-    for y in 0..PATTERN_SIZE {
-        for x in 0..PATTERN_SIZE {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let shade = (pattern_shade(x, y).clamp(0.0, 1.0) * 255.0) as u8;
-            pixels.extend([shade, shade, shade, 255]);
-        }
-    }
-    let mut image = Image::new(
-        Extent3d {
-            width: PATTERN_SIZE,
-            height: PATTERN_SIZE,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
-        ..ImageSamplerDescriptor::linear()
-    });
-    image
-}
-
 /// One mesh of the floor hulls (`floor`) or of everything standing on them, cut away for
 /// a camera on `bearing`: ceilings dropped, near walls dropped, the rest capped low, the
 /// cut tops of walls dark.

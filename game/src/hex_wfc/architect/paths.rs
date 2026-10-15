@@ -9,7 +9,9 @@
 //! laid side by side. A route is then a road you can follow by eye, and where it stops.
 //!
 //! Coloured by who laid it: the desk's own team in its Observers' cyan, a rival amber, the
-//! Rogue red, and what the building came with (the ring road, the hub) light grey.
+//! Rogue red, and what the building came with (the ring road, the hub) light grey. On a
+//! plan nobody has walked, the building's own roads are the blueprint's ink, thin, so a
+//! floor ahead reads as a drawing and not a mesh of roads.
 
 use std::hash::{Hash, Hasher};
 
@@ -18,7 +20,7 @@ use bevy::prelude::*;
 use observed_facility::hex_wfc::HexArchetype;
 use observed_hex::{HexCoord, HexFace, hex_origin};
 use observed_match::ascent::sim::{ArchitectLab, TeamId};
-use observed_style::architect::Role;
+use observed_style::architect::{Role, plan};
 
 use super::ArchitectDesk;
 use super::board::{BOARD_LAYER, signal};
@@ -32,6 +34,8 @@ use crate::hex_wfc::sim::HexWfcRuntime;
 const WIDTH: f32 = 2.6;
 const RISE: f32 = 0.2;
 const THICKNESS: f32 = 0.12;
+/// A blueprint's road, as a share of a walked one's width.
+const INK: f32 = 0.35;
 
 #[derive(Component)]
 pub(super) struct PathMark;
@@ -75,7 +79,7 @@ pub(super) fn draw(
     };
     let floor = desk.floor;
     let team = (!desk.rogue).then_some(desk.team);
-    let roads: Vec<(HexCoord, u8, Role)> = knowledge
+    let roads: Vec<(HexCoord, u8, Role, bool)> = knowledge
         .cells
         .iter()
         .filter(|(cell, _)| cell.level == floor)
@@ -88,8 +92,17 @@ pub(super) fn draw(
                 placement.archetype,
                 HexArchetype::Void | HexArchetype::Climb { .. }
             );
-            (placement.space.built() && drawn && placement.doors != 0)
-                .then(|| (cell, placement.doors, laid_by(rules, cell, team)))
+            let role = laid_by(rules, cell, team);
+            let inked = role == Role::Muted
+                && !knowledge.visible_cells.contains(&cell)
+                && !knowledge.discovered_cells.contains(&cell)
+                && !desk.built.contains_key(&cell);
+            (placement.space.built() && drawn && placement.doors != 0).then_some((
+                cell,
+                placement.doors,
+                role,
+                inked,
+            ))
         })
         .collect();
     let mut hasher = std::hash::DefaultHasher::new();
@@ -120,36 +133,53 @@ pub(super) fn draw(
         BOARD_ORIGIN + Vec3::new(at[0], pick::deck(cell.level) + rise, at[2])
     };
     let mut paint = std::collections::HashMap::new();
-    let mut spawn = |commands: &mut Commands, mesh: &Handle<Mesh>, role: Role, at: Transform| {
-        let material = paint
-            .entry(role)
-            .or_insert_with(|| materials.add(signal(role)))
-            .clone();
-        commands.spawn((
-            PathMark,
-            DespawnOnExit(GameState::HexWfc),
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(material),
-            at,
-            layer.clone(),
-        ));
-    };
-    for &(cell, doors, role) in &roads {
+    let ink = materials.add(StandardMaterial {
+        base_color: plan(false),
+        unlit: true,
+        ..default()
+    });
+    // `None` is the blueprint's ink.
+    let mut spawn =
+        |commands: &mut Commands, mesh: &Handle<Mesh>, role: Option<Role>, at: Transform| {
+            let material = role.map_or_else(
+                || ink.clone(),
+                |role| {
+                    paint
+                        .entry(role)
+                        .or_insert_with(|| materials.add(signal(role)))
+                        .clone()
+                },
+            );
+            commands.spawn((
+                PathMark,
+                DespawnOnExit(GameState::HexWfc),
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material),
+                at,
+                layer.clone(),
+            ));
+        };
+    for &(cell, doors, role, inked) in &roads {
         let centre = on_deck(cell, RISE + THICKNESS / 2.0);
-        spawn(
-            &mut commands,
-            &edge,
-            Role::Background,
-            Transform::from_translation(on_deck(cell, 0.05)),
-        );
+        let (role, width) = if inked {
+            (None, WIDTH * INK)
+        } else {
+            spawn(
+                &mut commands,
+                &edge,
+                Some(Role::Background),
+                Transform::from_translation(on_deck(cell, 0.05)),
+            );
+            (Some(role), WIDTH)
+        };
         spawn(
             &mut commands,
             &knot,
             role,
             Transform::from_translation(centre).with_scale(Vec3::new(
-                WIDTH / 2.0,
+                width / 2.0,
                 THICKNESS,
-                WIDTH / 2.0,
+                width / 2.0,
             )),
         );
         for face in HexFace::LATERAL {
@@ -167,7 +197,7 @@ pub(super) fn draw(
                 role,
                 Transform::from_translation(centre + out / 2.0)
                     .with_rotation(Quat::from_rotation_arc(Vec3::X, out.normalize()))
-                    .with_scale(Vec3::new(out.length(), THICKNESS, WIDTH)),
+                    .with_scale(Vec3::new(out.length(), THICKNESS, width)),
             );
         }
     }

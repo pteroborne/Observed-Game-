@@ -17,6 +17,7 @@ use bevy::prelude::*;
 use observed_hex::{HexCoord, PortClass, hex_origin};
 use observed_match::ascent::sim::{DoorState, ObserverState};
 use observed_style::architect::{Role, color};
+use observed_style::board_theme::board_theme;
 
 use super::ArchitectDesk;
 use super::feedback::Pulse;
@@ -51,6 +52,10 @@ pub(super) fn margins(lifted: bool) -> Margins {
 
 #[derive(Component)]
 pub(super) struct BoardCamera;
+
+/// The light the board is lit by: some floors cast no shadow (`table`).
+#[derive(Component)]
+pub(super) struct BoardKey;
 
 #[derive(Component)]
 pub(super) struct BoardMark;
@@ -125,6 +130,7 @@ pub(super) fn setup(
     ));
     // The lab's studio: a key from high over the camera's shoulder.
     commands.spawn((
+        BoardKey,
         DespawnOnExit(GameState::HexWfc),
         DirectionalLight {
             illuminance: 6_500.0,
@@ -227,7 +233,6 @@ pub(super) fn draw_marks(
     }
 
     let layer = RenderLayers::layer(BOARD_LAYER);
-    let mut paint = |role: Role| materials.add(signal(role));
     let spawn = |commands: &mut Commands, mesh: &Handle<Mesh>, material, at: Transform| {
         commands.spawn((
             BoardMark,
@@ -243,10 +248,20 @@ pub(super) fn draw_marks(
         BOARD_ORIGIN + Vec3::new(at[0], pick::deck(cell.level) + rise, at[2])
     };
 
-    // A known cell with nothing built in it is a dark plate, so a play there has
+    // A known cell with nothing built in it is a plate in the floor's slot colour, so a play there has
     // somewhere to land; stairs and ramps get a chevron up where the climb goes on, green
     // because it is the way to the summit, and a muted one down.
-    let plate = paint(Role::Context);
+    let slot = board_theme(
+        observed_match::ascent::sim::District::for_floor(floor, rules.world.config.levels)
+            .register(),
+    )
+    .slot;
+    let plate = materials.add(StandardMaterial {
+        base_color: slot,
+        unlit: true,
+        ..default()
+    });
+    let mut paint = |role: Role| materials.add(signal(role));
     let climb = paint(Role::Valid);
     let descend = paint(Role::Muted);
     for (&cell, known) in knowledge

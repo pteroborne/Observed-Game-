@@ -44,6 +44,7 @@ const GIVE_UP_FRAMES: u16 = 12_000;
 
 mod archive;
 mod concourse;
+mod floors;
 mod jade;
 mod promenade;
 mod rain;
@@ -185,6 +186,15 @@ pub(in crate::hex_wfc) fn capture(
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path.join(name)));
     };
+    if floors::wanted() && (request.stills >= floors::FIRST || tick >= mapping) {
+        let levels = ascent.rules().world.config.levels;
+        if floors::tour(&mut desk, &mut request, levels, |name| {
+            shoot(&mut commands, name);
+        }) {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
     match request.stills {
         0 if tick >= mapping => {
             shoot(&mut commands, "board");

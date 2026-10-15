@@ -19,8 +19,9 @@ use bevy::camera::Viewport;
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use observed_match::ascent::plan::WonderKind;
-use observed_match::ascent::sim::ARCHITECT_COOLDOWN_TICKS;
+use observed_match::ascent::sim::{ARCHITECT_COOLDOWN_TICKS, District};
 use observed_style::architect::{Role, color};
+use observed_style::board_theme::board_theme;
 
 use super::ArchitectDesk;
 use crate::GameState;
@@ -56,6 +57,10 @@ pub(super) struct Sand {
     top: bool,
 }
 
+/// The felt, in the floor in view's table (`observed_style::board_theme`).
+#[derive(Component)]
+pub(super) struct TrayFelt;
+
 /// The ring under the hourglass while the hand is ready.
 #[derive(Component)]
 pub(super) struct ReadyRing;
@@ -66,6 +71,8 @@ pub(super) struct Tray {
     shown: Option<(usize, usize, Vec<WonderKind>, u32)>,
     cooldown: u32,
     turned_at: Option<f32>,
+    /// The floor the felt was dressed for.
+    dressed: Option<u8>,
     meshes: Option<(Handle<Mesh>, Handle<Mesh>, Handle<Mesh>)>,
 }
 
@@ -155,13 +162,14 @@ pub(super) fn setup(
     };
     // The felt.
     let felt = lit(&mut materials, Color::srgb(0.07, 0.13, 0.13));
-    spawn(
+    let felt = spawn(
         &mut commands,
         &mut meshes,
         Plane3d::default().mesh().size(40.0, 24.0).build(),
         felt,
         Transform::from_translation(ORIGIN),
     );
+    commands.entity(felt).insert(TrayFelt);
     // The hourglass: wooden ends, three posts, two glass bulbs; its sand is `sync`'s.
     let wood = lit(&mut materials, Color::srgb(0.36, 0.22, 0.12));
     let glass = materials.add(StandardMaterial {
@@ -284,6 +292,7 @@ pub(super) fn sync(
     mut glass: Query<&mut Transform, (With<Hourglass>, Without<Sand>)>,
     mut sand: Query<(&Sand, &mut Transform, &mut Visibility), Without<Hourglass>>,
     mut ready: Query<&mut Visibility, (With<ReadyRing>, Without<Sand>)>,
+    felt: Query<&MeshMaterial3d<StandardMaterial>, With<TrayFelt>>,
 ) {
     let Some(ascent) = runtime.ascent.as_ref() else {
         return;
@@ -293,6 +302,17 @@ pub(super) fn sync(
     };
     let rules = ascent.rules();
     let now = time.elapsed_secs();
+    // The felt is the floor in view's table.
+    if tray.dressed != Some(desk.floor) {
+        tray.dressed = Some(desk.floor);
+        let theme =
+            board_theme(District::for_floor(desk.floor, rules.world.config.levels).register());
+        for handle in &felt {
+            if let Some(mut material) = materials.get_mut(&handle.0) {
+                material.base_color = theme.table_lit;
+            }
+        }
+    }
     // The hourglass turns over as each cooldown starts.
     if hand.cooldown > tray.cooldown {
         tray.turned_at = Some(now);

@@ -56,6 +56,8 @@ pub(super) enum Line {
     Team,
     Phase,
     Floor,
+    /// What the floor in view is, in a line (`observed_style::board_theme`).
+    Motto,
     Pressure,
     /// An opening's floor: the team's claimed rewards and what it owes the Rogue, or at
     /// the Rogue board what each team owes it.
@@ -223,11 +225,12 @@ fn top_bar(root: &mut ChildSpawnerCommands) {
             padding: UiRect::horizontal(px(20)),
             align_items: AlignItems::Center,
             column_gap: px(28),
-            border: UiRect::bottom(px(1)),
+            border: UiRect::bottom(px(2)),
             ..default()
         },
         BackgroundColor(color(Role::Panel)),
         BorderColor::all(color(Role::Border)),
+        super::chrome::Edged,
     ))
     .with_children(|bar| {
         bar.spawn(Node {
@@ -261,16 +264,25 @@ fn top_bar(root: &mut ChildSpawnerCommands) {
             // Large enough to be found: the 2026-10-10 playtest's Architect did not see
             // there was a way between floors at all.
             button_sized(switcher, DeskButton::FloorDown, false, 16.0);
-            switcher.spawn((
-                Line::Floor,
-                label("", 14.0, Role::Text),
-                TextLayout::no_wrap(),
-                Node {
-                    min_width: px(220),
-                    justify_content: JustifyContent::Center,
+            switcher
+                .spawn(Node {
+                    min_width: px(300),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
                     ..default()
-                },
-            ));
+                })
+                .with_children(|title| {
+                    title.spawn((
+                        Line::Floor,
+                        label("", 16.0, Role::Text),
+                        TextLayout::no_wrap(),
+                    ));
+                    title.spawn((
+                        Line::Motto,
+                        label("", 11.0, Role::Muted),
+                        TextLayout::no_wrap(),
+                    ));
+                });
             button_sized(switcher, DeskButton::FloorUp, false, 16.0);
         });
         bar.spawn(Node {
@@ -291,11 +303,12 @@ fn side_panel(root: &mut ChildSpawnerCommands) {
             flex_direction: FlexDirection::Column,
             row_gap: px(10),
             padding: UiRect::all(px(18)),
-            border: UiRect::right(px(1)),
+            border: UiRect::right(px(2)),
             ..default()
         },
         BackgroundColor(color(Role::Panel)),
         BorderColor::all(color(Role::Border)),
+        super::chrome::Edged,
     ))
     .with_children(|panel| {
         panel.spawn((Line::Heading, label("THE TEAM", 12.0, Role::Muted)));

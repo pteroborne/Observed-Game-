@@ -514,3 +514,40 @@ Perhaps some diegetic elements as well?"
   starts, gold chips for claimed wonders inlaid by what they give, red chips for the
   Rogue's debt ([the tray](../evidence/desk_2026_10_15b/tray.png)). The legend names
   them.
+
+### Every floor dressed as its place (2026-10-15)
+
+Will: "lean heavily into the theme of the game and each floor, to really stylize
+everything". Each floor's dress is one table in the style crate
+(`observed_style::board_theme`), applied by the desk:
+
+| Floor | Table | Underfoot / walls | Board and rim | Air |
+|---|---|---|---|---|
+| Backrooms | damp carpet | carpet / wallpaper | ceiling-tile board | dust; the tubes buzz |
+| Library | leather, a tooled gold border | parquet / book spines | oxblood, gold leaf | falling paper |
+| Lumen | a lightbox | terrazzo / panels | white enamel, chrome | still, and no shadows |
+| Zen | sand raked round the board and three stones | tatami / timber | black lacquer, vermilion | rain |
+| Monument | black stone, light running in, three steps back | faceted stone, lit joints | light in the joint | motes rising |
+| Reactor | grating over a glow | tread plate / ribbed steel | gunmetal, hazard stripes | embers |
+| Sky | cloud | deck boards | cedar, white | cloud under the board |
+
+- **Tiles** (`architect::weaves`): repeating images laid in world space; a wall's face is
+  striped across `3u + v`, which no side of a hex runs along. Tile and stair cards draw
+  their tile in the floor in view's dress.
+- **The table** (`architect::tabletops`) is one image in metres round the board, fading to
+  the theme's dark, with a plain plane past it; the rim runs round every floor's edge.
+- **The plan** stays blue on every floor, so the legend holds, on a blueprint grid that
+  breathes (unwalked space is not yet committed), and its roads are thin blueprint ink, so a
+  floor ahead reads as a drawing instead of a mesh of roads. No floor's empty slot may be
+  blueprint blue (a test; the Sky's were).
+- **The desk**: the floor's place name in its accent with a one-line motto, panel edges in
+  the accent, the tray's felt the floor's table. The legend names the weather as "the
+  floor's air, nothing more", so rain never reads as a signal.
+
+Evidence: `OBSERVED2_CAPTURE_FLOORS=1` beside `OBSERVED2_CAPTURE_HEX_WFC_ARCHITECT`
+tours every floor ([Zen](../evidence/floors_2026_10_15/zen.png),
+[Monument](../evidence/floors_2026_10_15/monument.png),
+[Reactor](../evidence/floors_2026_10_15/reactor.png),
+[Sky](../evidence/floors_2026_10_15/sky.png),
+[the cards, floor by floor](../evidence/floors_2026_10_15/cards-by-floor.png)). Stills
+only; weather, the buzz and the plan's breath were not watched in motion.

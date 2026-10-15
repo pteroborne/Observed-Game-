@@ -9,8 +9,11 @@
 //! - **Go to a floor it fits**: on the card panel only while the card picked up fits
 //!   somewhere, and not on the floor in view.
 
+use bevy::color::Mix;
 use bevy::prelude::*;
+use observed_match::ascent::sim::District;
 use observed_style::architect::{Role, color};
+use observed_style::board_theme::board_theme;
 
 use super::ArchitectDesk;
 use super::desk::{CARD_PANEL_WIDTH, ControlStrip, GAP, PANEL_WIDTH, TOP_BAR};
@@ -19,6 +22,11 @@ use crate::hex_wfc::sim::HexWfcRuntime;
 /// The help card.
 #[derive(Component)]
 pub(super) struct HelpCard;
+
+/// A panel whose edge is drawn in the floor in view's accent, so the desk is dressed as the
+/// floor it shows (`observed_style::board_theme`).
+#[derive(Component)]
+pub(super) struct Edged;
 
 /// The card panel's row holding "go to a floor it fits".
 #[derive(Component)]
@@ -29,6 +37,7 @@ pub(super) const LEGEND: &str = "Cyan pawn      an Observer\n\
 Red pyramid    a Guardian\n\
 Red eye        a Rogue sensor\n\
 Blue tiles     plan, not walked\n\
+Thin blue road a plan's way through\n\
 Gold stack     the generator\n\
 Cyan plinth    a station\n\
 Gold base      a wonder to claim\n\
@@ -42,6 +51,7 @@ Red beacon     the next to collapse\n\
 Violet ring    the prison lobby\n\
 Chevron        a stair or ramp\n\
 Lamp           a light; dark, no power\n\
+Dust, rain...  the floor's air, nothing more\n\
 \n\
 BY THE BOARD (lower left)\n\
 Card stack     cards left to draw\n\
@@ -122,7 +132,16 @@ pub(super) fn sync(
     fit: Option<Res<super::fit::HandFit>>,
     mut help: Query<&mut Visibility, With<HelpCard>>,
     mut go_to: Query<&mut Node, With<GoToFitRow>>,
+    mut edges: Query<&mut BorderColor, With<Edged>>,
 ) {
+    let floors = runtime.match_state.facility.config.levels;
+    let accent = board_theme(District::for_floor(desk.floor, floors).register()).accent;
+    let edge = BorderColor::all(color(Role::Border).mix(&accent, 0.55));
+    for mut border in &mut edges {
+        if *border != edge {
+            *border = edge;
+        }
+    }
     let wanted = if desk.help {
         Visibility::Inherited
     } else {
@@ -133,7 +152,6 @@ pub(super) fn sync(
             *visibility = wanted;
         }
     }
-    let floors = runtime.match_state.facility.config.levels;
     let card_fit = desk
         .selected
         .and_then(|index| fit.as_ref().and_then(|fit| fit.cards.get(index)));

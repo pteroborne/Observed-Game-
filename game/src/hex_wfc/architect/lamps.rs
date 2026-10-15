@@ -12,6 +12,9 @@ use std::hash::{Hash, Hasher};
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 
+use observed_match::ascent::sim::District;
+use observed_style::board_theme::board_theme;
+
 use super::ArchitectDesk;
 use super::board::BOARD_LAYER;
 use super::pick::{self, BOARD_ORIGIN};
@@ -33,6 +36,8 @@ pub(super) struct Lamp;
 pub(super) struct Lamps {
     signature: u64,
     meshes: Option<(Handle<Mesh>, Handle<Mesh>)>,
+    /// The bulbs' glass and its lit colour, where the tubes buzz.
+    buzzing: Option<(Handle<StandardMaterial>, Color)>,
 }
 
 /// Light the floor in view's lamps, when the floor, its geometry or its power changes.
@@ -55,6 +60,7 @@ pub(super) fn draw(
     let physical = &runtime.match_state;
     let floor = desk.floor;
     let powered = rules.economy.is_powered(floor);
+    let theme = board_theme(District::for_floor(floor, rules.world.config.levels).register());
     let mut hasher = std::hash::DefaultHasher::new();
     (floor, physical.geometry.generation, powered).hash(&mut hasher);
     let signature = hasher.finish();
@@ -62,6 +68,7 @@ pub(super) fn draw(
         return;
     }
     lamps.signature = signature;
+    lamps.buzzing = None;
     for entity in &lit {
         commands.entity(entity).despawn();
     }
@@ -84,14 +91,7 @@ pub(super) fn draw(
         .filter(|light| light.source_cell.level == floor)
         .filter(|light| knowledge.cells.contains_key(&light.source_cell))
     {
-        let colour = physical
-            .facility
-            .architecture
-            .get(&light.source_cell)
-            .map_or(Color::srgb(1.0, 0.85, 0.6), |&register| {
-                observed_style::district(observed_style::district_for_architecture(register))
-                    .light_color
-            });
+        let colour = theme.lamp;
         let key = format!("{colour:?}");
         let (bulb_glass, pool_glass) = glass
             .entry(key)
@@ -115,6 +115,9 @@ pub(super) fn draw(
                 )
             })
             .clone();
+        if theme.lamp_flickers && powered {
+            lamps.buzzing = Some((bulb_glass.clone(), colour));
+        }
         let at = light.position;
         let hang =
             (at.y - f32::from(floor) * observed_hex::TILE_LEVEL_HEIGHT).clamp(0.6, BULB_CEILING);
@@ -136,5 +139,52 @@ pub(super) fn draw(
                 layer.clone(),
             ));
         }
+    }
+}
+
+/// How lit a buzzing tube is `seconds` in, 0 to 1: on, with now and then a stutter.
+#[must_use]
+pub(super) fn buzz(seconds: f32) -> f32 {
+    // Which beat of a slow, irregular rhythm, and how far into it.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let beat = (seconds * 7.0) as u32;
+    let stutter = super::weaves::hash(beat / 3, 41) > 0.86;
+    if stutter && super::weaves::hash(beat, 43) > 0.4 {
+        0.25
+    } else {
+        1.0
+    }
+}
+
+/// Make the Backrooms' tubes buzz.
+pub(super) fn flicker(
+    time: Res<Time>,
+    lamps: Res<Lamps>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some((glass, lit)) = &lamps.buzzing else {
+        return;
+    };
+    let level = buzz(time.elapsed_secs());
+    if let Some(mut material) = materials.get_mut(glass) {
+        let wanted = Color::LinearRgba(lit.to_linear() * level);
+        if material.base_color != wanted {
+            material.base_color = wanted;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A buzzing tube is mostly on: it stutters, it does not strobe.
+    #[test]
+    fn a_tube_is_mostly_on() {
+        #[allow(clippy::cast_precision_loss)]
+        let on = (0..10_000)
+            .filter(|step| buzz(*step as f32 * 0.01) > 0.9)
+            .count();
+        assert!((8_000..10_000).contains(&on), "{on}");
     }
 }

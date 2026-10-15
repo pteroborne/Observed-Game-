@@ -28,13 +28,15 @@ use observed_content::ArchitectureRegister;
 use observed_facility::hex_wfc::HexPlacement;
 use observed_hex::HexCoord;
 use observed_match::hex_wfc::{HexStructurePiece, project_hypothetical_cell};
-use observed_style::architect::{Role, hazed, plan, room_floor, surface};
+use observed_style::architect::{Role, hazed, plan};
+use observed_style::board_theme::board_theme;
 use observed_style::iso::detent_bearing;
 
 use super::ArchitectDesk;
 use super::board::BOARD_LAYER;
 use super::feedback;
 use super::pick;
+use super::weaves::{Face, Weaves};
 use crate::GameState;
 use crate::hex_wfc::sim::HexWfcRuntime;
 
@@ -56,34 +58,38 @@ enum Tone {
 }
 
 impl Tone {
-    /// The material a tile's floors (`floor`) or walls take in this tone, as the lab
-    /// shades them: lit concrete in view, a room's floor warmer than a hall's, the same
-    /// concrete dimmed where only remembered (dimmed rather than hazed, so its district's
-    /// hue survives), the plan's blue where never walked, and a flat unlit silhouette in
-    /// the context colour a floor or two below.
+    /// The material a tile's floors (`floor`) or walls take in this tone, in its floor's
+    /// dress (`observed_style::board_theme`): lit, a room's floor warmer than a hall's, the
+    /// floor laid with its weave and the walls faced with theirs (`texture`); the same
+    /// dimmed where only remembered (dimmed rather than hazed, so the place's hue
+    /// survives); the plan's blue, on its blueprint grid, where never walked; and a flat
+    /// unlit silhouette in the context colour a floor or two below.
     fn material(
         self,
         register: ArchitectureRegister,
         floor: bool,
         room: bool,
-        pattern: Option<Handle<Image>>,
+        texture: Option<Handle<Image>>,
     ) -> StandardMaterial {
-        let concrete = if floor && room {
-            room_floor(register)
-        } else {
-            surface(register, floor)
+        let theme = board_theme(register);
+        let dressed = match (floor, room) {
+            (true, true) => theme.room,
+            (true, false) => theme.hall,
+            (false, _) => theme.wall,
         };
-        // A floor walked or remembered carries the floor's pattern; a plan stays plain.
         let lit = |base: Color, gain: f32| StandardMaterial {
             base_color: Color::LinearRgba(base.to_linear() * gain),
-            base_color_texture: pattern.clone().filter(|_| floor),
+            base_color_texture: texture.clone(),
             perceptual_roughness: 0.9,
             ..default()
         };
         match self {
-            Self::Seen => lit(concrete, 1.0),
-            Self::Remembered => lit(concrete, 0.62),
-            Self::Plan => lit(plan(floor), if room && floor { 1.9 } else { 1.0 }),
+            Self::Seen => lit(dressed, 1.0),
+            Self::Remembered => lit(dressed, 0.62),
+            Self::Plan => StandardMaterial {
+                emissive: plan(true).to_linear() * PLAN_GLOW,
+                ..lit(plan(floor), if room && floor { 1.9 } else { 1.0 })
+            },
             Self::Below(depth) => StandardMaterial {
                 base_color: hazed(
                     Role::Context,
@@ -109,10 +115,9 @@ pub(super) struct Building {
     materials: HashMap<(ArchitectureRegister, bool, bool, Tone), Handle<StandardMaterial>>,
     /// The live geometry's pieces by the cell that owns them, for one generation.
     index: Option<(u32, HashMap<HexCoord, Vec<usize>>)>,
-    /// The floors' pattern (`cutaway::floor_pattern`), made once.
-    pattern: Option<Handle<Image>>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn draw(
     mut commands: Commands,
     desk: Res<ArchitectDesk>,
@@ -121,6 +126,7 @@ pub(super) fn draw(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
+    mut weaves: ResMut<Weaves>,
 ) {
     let Some(ascent) = runtime.ascent.as_ref() else {
         return;
@@ -129,10 +135,6 @@ pub(super) fn draw(
     let Some(knowledge) = desk.knowledge(rules) else {
         return;
     };
-    let pattern = building
-        .pattern
-        .get_or_insert_with(|| images.add(super::cutaway::floor_pattern()))
-        .clone();
     let physical = &runtime.match_state;
     let generation = physical.geometry.generation;
     if building
@@ -299,7 +301,16 @@ pub(super) fn draw(
                 .materials
                 .entry((register, floor, room, tone))
                 .or_insert_with(|| {
-                    materials.add(tone.material(register, floor, room, Some(pattern.clone())))
+                    let texture = match tone {
+                        Tone::Plan if floor => Some(weaves.plan(&mut images)),
+                        Tone::Seen | Tone::Remembered => Some(weaves.get(
+                            register,
+                            if floor { Face::Floor } else { Face::Wall },
+                            &mut images,
+                        )),
+                        Tone::Plan | Tone::Below(_) => None,
+                    };
+                    materials.add(tone.material(register, floor, room, texture))
                 })
                 .clone();
             let mesh = meshes.add(mesh);
@@ -445,14 +456,42 @@ pub(super) fn preview_by(
         })
 }
 
-/// A tile's floors (`floor`) or walls in `register`'s concrete, lit, as a room in view.
+/// A tile's floors (`floor`) or walls in `register`'s dress, lit, as a room in view.
 #[must_use]
 pub(super) fn tile_material(
     register: ArchitectureRegister,
     floor: bool,
-    pattern: Handle<Image>,
+    weaves: &mut Weaves,
+    images: &mut Assets<Image>,
 ) -> StandardMaterial {
-    Tone::Seen.material(register, floor, false, Some(pattern))
+    let face = if floor { Face::Floor } else { Face::Wall };
+    Tone::Seen.material(
+        register,
+        floor,
+        false,
+        Some(weaves.get(register, face, images)),
+    )
+}
+
+/// How brightly the plan glows at the top of its shimmer.
+const PLAN_GLOW: f32 = 0.6;
+
+/// The plan shimmers: what nobody has walked is not yet committed
+/// (`docs/district_fiction.md`), so it breathes, slowly, where the walked floors hold still.
+pub(super) fn shimmer(
+    time: Res<Time>,
+    building: Res<Building>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let breath = 0.5 + 0.5 * (time.elapsed_secs() * 1.3).sin();
+    for (&(_, floor, _, tone), handle) in &building.materials {
+        if tone != Tone::Plan || !floor {
+            continue;
+        }
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.emissive = plan(true).to_linear() * (PLAN_GLOW * breath);
+        }
+    }
 }
 
 /// The bearing the board is looked at from, which decides which walls are cut away.
