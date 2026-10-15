@@ -6,9 +6,8 @@ use observed_match::ascent::sim::{ArchitectCommand, CardKind, ObserverState, flo
 use observed_style::architect::{Role, color};
 
 use super::ArchitectDesk;
-use super::cards::CardArt;
 use super::desk::{
-    ButtonLabel, CardLine, CardPanel, CardPanelArt, ControlStrip, DeskButton, Line, PlayLabel, Slot,
+    ButtonLabel, CardLine, CardPanel, ControlStrip, DeskButton, Line, PlayLabel, Slot,
 };
 use super::words;
 use crate::hex_wfc::sim::HexWfcRuntime;
@@ -29,7 +28,6 @@ type Buttons<'w, 's> = Query<
     ),
     Without<Slot>,
 >;
-type PanelArt<'w, 's> = Query<'w, 's, &'static mut ImageNode, With<CardPanelArt>>;
 type PlayLabels<'w, 's> = Query<'w, 's, &'static mut TextColor, (With<PlayLabel>, Without<Line>)>;
 type Panel<'w, 's> = Query<
     'w,
@@ -55,11 +53,11 @@ pub(super) fn collapse_due(
 pub(super) fn sync(
     desk: Res<ArchitectDesk>,
     runtime: Res<HexWfcRuntime>,
-    (art, fit): (Res<CardArt>, Option<Res<super::fit::HandFit>>),
+    fit: Option<Res<super::fit::HandFit>>,
     mut lines: Lines,
     mut cards: Cards,
     (mut card_lines, slots, parents): (CardLines, Query<&Slot>, Query<&ChildOf>),
-    (mut buttons, mut panel, mut panel_art, mut play_label): (Buttons, Panel, PanelArt, PlayLabels),
+    (mut buttons, mut panel, mut play_label): (Buttons, Panel, PlayLabels),
 ) {
     let Some(ascent) = runtime.ascent.as_ref() else {
         return;
@@ -138,7 +136,7 @@ pub(super) fn sync(
             }
             Line::Floor => (
                 format!(
-                    "{:02} / {:02}\n{}",
+                    "{:02} / {:02}   {}",
                     desk.floor + 1,
                     rules.world.config.levels,
                     floor_title(desk.floor, rules.world.config.levels),
@@ -380,13 +378,6 @@ pub(super) fn sync(
         } else {
             Role::Border
         }));
-    }
-    if let Some((index, _)) = lifted {
-        for mut image in &mut panel_art {
-            if image.image != art.images[index] {
-                image.image = art.images[index].clone();
-            }
-        }
     }
     for (action, interaction, mut fill, mut border) in &mut buttons {
         let hot = *interaction != Interaction::None;

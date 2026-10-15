@@ -13,6 +13,8 @@ use observed_style::iso::{ISO_PITCH, detent_yaw};
 
 /// Metres between neighbouring cell centres, and between rows.
 const COLUMN: f32 = 14.0;
+/// From one cell's centre to its neighbour's, in metres.
+pub(super) const CELL_SPACING: f32 = COLUMN;
 const ROW: f32 = 12.0;
 /// A cell's circumradius: the board frames whole hexes, not their centres.
 pub(super) const CELL_RADIUS: f32 = 8.1;
@@ -89,36 +91,56 @@ pub(super) fn frame(
     window: Vec2,
     margins: Margins,
 ) -> Option<Framing> {
-    let mut min = Vec2::splat(f32::MAX);
-    let mut max = Vec2::splat(f32::MIN);
-    let mut any = false;
+    // Every corner of every cell, as the camera sees it, and the box they fill on screen:
+    // a hexagon of cells framed by its own outline, not by its plan's bounding box turned
+    // to the isometric bearing, which framed it a third of its size (the 2026-10-15
+    // playtest's board, small in a sea of black).
+    let floor = deck(level);
+    let mut points = Vec::new();
+    let (mut min, mut max) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
     for cell in cells {
         let at = hex_origin(cell);
-        min = min.min(Vec2::new(at[0], at[2]) - Vec2::splat(CELL_RADIUS));
-        max = max.max(Vec2::new(at[0], at[2]) + Vec2::splat(CELL_RADIUS));
-        any = true;
+        let centre = Vec2::new(at[0], at[2]);
+        min = min.min(centre - Vec2::splat(CELL_RADIUS));
+        max = max.max(centre + Vec2::splat(CELL_RADIUS));
+        for corner in 0..6 {
+            #[allow(clippy::cast_precision_loss)]
+            let angle = std::f32::consts::FRAC_PI_3 * corner as f32 + std::f32::consts::FRAC_PI_6;
+            let plan = centre + Vec2::from_angle(angle) * CELL_RADIUS;
+            for height in [0.0, 3.0] {
+                points.push(Vec3::new(plan.x, floor + height, plan.y));
+            }
+        }
     }
-    if !any {
+    if points.is_empty() {
         return None;
     }
+    // At least `MIN_VIEW` of floor, so a team's first few cells are not framed huge.
     let grow = (MIN_VIEW - (max - min)).max(Vec2::ZERO) * 0.5;
-    let (min, max) = (min - grow, max + grow);
-    let floor = deck(level);
-    let low = Vec3::new(min.x, floor, min.y);
-    let high = Vec3::new(max.x, floor + 3.0, max.y);
-    let focus = (low + high) * 0.5;
-    let inverse = rotation().inverse();
-    let mut extent = Vec2::ZERO;
-    for i in 0..8u8 {
-        let corner = Vec3::new(
-            if i & 1 == 0 { low.x } else { high.x },
-            if i & 2 == 0 { low.y } else { high.y },
-            if i & 4 == 0 { low.z } else { high.z },
-        );
-        extent = extent.max((inverse * (corner - focus)).truncate().abs());
+    if grow != Vec2::ZERO {
+        let (low, high) = (min - grow, max + grow);
+        for corner in [
+            low,
+            high,
+            Vec2::new(low.x, high.y),
+            Vec2::new(high.x, low.y),
+        ] {
+            points.push(Vec3::new(corner.x, floor, corner.y));
+        }
     }
+    let rotation = rotation();
+    let inverse = rotation.inverse();
+    let seen: Vec<Vec3> = points.iter().map(|&point| inverse * point).collect();
+    let (mut low, mut high) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for point in &seen {
+        low = low.min(*point);
+        high = high.max(*point);
+    }
+    let middle = (low + high) * 0.5;
+    let focus = rotation * middle;
+    let extent = (high - low).truncate() * 0.5;
     let room = free_area(window, margins);
-    let metres_per_pixel = (extent.x * 2.0 / room.x).max(extent.y * 2.0 / room.y) * 1.1;
+    let metres_per_pixel = (extent.x * 2.0 / room.x).max(extent.y * 2.0 / room.y) * 1.06;
     Some(Framing {
         focus,
         metres_per_pixel,

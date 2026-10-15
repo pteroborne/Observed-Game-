@@ -25,19 +25,35 @@ use observed_match::ascent::plan::WonderKind;
 use observed_match::ascent::sim::{ArchitectLab, ObserverState, TeamId, TeamKnowledge};
 use observed_style::architect::Role;
 
-/// What a token is made of: a unit disc or a unit block, scaled.
+use super::idle::Motion;
+
+/// What a token is made of: a unit disc or a unit block, scaled; or an Observer's eye or a
+/// Guardian's pyramid, as the board draws them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Piece {
     Disc,
     Block,
+    Eye,
+    Pyramid,
 }
 
-/// One piece of a token: its shape, colour, and where it stands.
+/// One piece of a token: its shape, colour, where it stands, and how it moves while the
+/// board is idle (`idle`), from where in its cycle.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Token {
     pub(super) piece: Piece,
     pub(super) role: Role,
     pub(super) at: Transform,
+    pub(super) motion: Option<(Motion, f32)>,
+}
+
+impl Token {
+    /// This piece, moving `motion` while idle, `phase` seconds into its cycle.
+    #[must_use]
+    fn moving(mut self, motion: Motion, phase: f32) -> Self {
+        self.motion = Some((motion, phase));
+        self
+    }
 }
 
 /// A disc `radius` across and `height` tall, standing `rise` above `cell`'s deck.
@@ -54,6 +70,7 @@ fn disc(
         role,
         at: Transform::from_translation(on_deck(cell, rise + height / 2.0))
             .with_scale(Vec3::new(radius, height, radius)),
+        motion: None,
     }
 }
 
@@ -71,6 +88,7 @@ fn block(
         role,
         at: Transform::from_translation(on_deck(cell, rise + size.y / 2.0) + offset)
             .with_scale(size),
+        motion: None,
     }
 }
 
@@ -98,6 +116,7 @@ fn across(
         at: Transform::from_translation(middle(on_deck, cells, rise + scale.y / 2.0))
             .with_rotation(Quat::from_rotation_y(turn))
             .with_scale(scale),
+        motion: None,
     }
 }
 
@@ -133,14 +152,39 @@ pub(super) fn tokens(
             && observer.state == ObserverState::Active
             && observer.cell.level == floor
         {
-            out.push(disc(&on_deck, observer.cell, 2.6, 0.5, 0.0, Role::Observer));
+            // A pawn: its base, a body, and its eye for a head, bobbing together.
+            let phase = f32::from(observer.id.0) * 1.7;
+            out.push(disc(&on_deck, observer.cell, 3.0, 0.5, 0.0, Role::Observer));
+            out.push(
+                disc(&on_deck, observer.cell, 1.3, 3.0, 0.5, Role::Observer)
+                    .moving(Motion::Bob, phase),
+            );
+            out.push(
+                Token {
+                    piece: Piece::Eye,
+                    role: Role::Observer,
+                    at: Transform::from_translation(on_deck(observer.cell, 5.0)),
+                    motion: None,
+                }
+                .moving(Motion::Bob, phase),
+            );
         }
     }
     for id in &knowledge.visible_guardians {
         if let Some(guardian) = rules.guardians.get(id)
             && guardian.cell.level == floor
         {
+            let phase = f32::from(id.0) * 2.3;
             out.push(disc(&on_deck, guardian.cell, 3.2, 0.5, 0.0, Role::Guardian));
+            out.push(
+                Token {
+                    piece: Piece::Pyramid,
+                    role: Role::Guardian,
+                    at: Transform::from_translation(on_deck(guardian.cell, 0.9)),
+                    motion: None,
+                }
+                .moving(Motion::Hover, phase),
+            );
         }
     }
 
@@ -204,6 +248,8 @@ pub(super) fn tokens(
             0.0,
             base,
         ));
+        // The prize turns slowly on its base.
+        let prize = out.len();
         match wonder.kind {
             WonderKind::Generator => {
                 out.push(across(
@@ -259,9 +305,13 @@ pub(super) fn tokens(
                 }
             }
         }
+        for token in &mut out[prize..] {
+            token.motion = Some((Motion::Spin, 0.0));
+        }
     }
 
-    // An opening's lairs: a red disc with a dark bar across while sealed, grey once open.
+    // An opening's lairs: a red disc with a dark bar across while sealed, grey once open,
+    // the bar breathing while the lair holds its Guardian.
     for lair in rules.lairs.iter().filter(|lair| room_known(&lair.cells)) {
         let cells: Vec<HexCoord> = lair.cells.iter().copied().collect();
         let sealed = lair.released.is_none();
@@ -276,15 +326,18 @@ pub(super) fn tokens(
             role,
         ));
         if sealed {
-            out.push(across(
-                &on_deck,
-                &cells,
-                Piece::Block,
-                Vec3::new(5.2, 0.8, 0.8),
-                0.5,
-                std::f32::consts::FRAC_PI_4,
-                Role::Background,
-            ));
+            out.push(
+                across(
+                    &on_deck,
+                    &cells,
+                    Piece::Block,
+                    Vec3::new(5.2, 0.8, 0.8),
+                    0.5,
+                    std::f32::consts::FRAC_PI_4,
+                    Role::Background,
+                )
+                .moving(Motion::Pulse, 0.0),
+            );
         }
     }
 
@@ -296,6 +349,7 @@ pub(super) fn tokens(
             at: Transform::from_translation(on_deck(cell, 0.2))
                 .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_4))
                 .with_scale(Vec3::new(1.3, 0.4, 1.3)),
+            motion: None,
         });
     }
 
@@ -315,14 +369,28 @@ pub(super) fn tokens(
             pole,
             Role::Valid,
         ));
-        out.push(block(
-            &on_deck,
-            goal,
-            Vec3::new(4.0, 2.8, 0.4),
-            13.2,
-            pole + Vec3::new(2.2, 0.0, 0.0),
-            Role::Valid,
-        ));
+        out.push(
+            block(
+                &on_deck,
+                goal,
+                Vec3::new(4.0, 2.8, 0.4),
+                13.2,
+                pole + Vec3::new(2.2, 0.0, 0.0),
+                Role::Valid,
+            )
+            .moving(Motion::Flutter, 0.0),
+        );
     }
     out
+}
+
+/// The two bars of a chevron standing over a cell, pointing up (`up`) or down.
+pub(super) fn chevron(at: Vec3, up: bool) -> [Transform; 2] {
+    let tilt = if up { 0.75 } else { -0.75 };
+    let bar = |x: f32, lean: f32| {
+        Transform::from_translation(at + Vec3::new(x, 0.0, 0.0))
+            .with_rotation(Quat::from_rotation_z(lean))
+            .with_scale(Vec3::new(3.4, 0.9, 0.9))
+    };
+    [bar(-1.1, tilt), bar(1.1, -tilt)]
 }

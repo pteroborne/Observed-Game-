@@ -40,8 +40,9 @@ const FAN_DEGREES: f32 = 2.4;
 const ARC: f32 = 2.0;
 /// How far a card rises when pointed at, and when picked up, in pixels; and how much it
 /// grows.
-const HOVER_LIFT: f32 = 16.0;
-const SELECTED_LIFT: f32 = 34.0;
+/// A card rests mostly below the window's edge (`desk::PEEK`): pointed at, it rises whole.
+const HOVER_LIFT: f32 = super::desk::CARD.y - super::desk::PEEK + 8.0;
+const SELECTED_LIFT: f32 = super::desk::CARD.y - super::desk::PEEK + 22.0;
 const HOVER_SCALE: f32 = 1.035;
 const SELECTED_SCALE: f32 = 1.07;
 /// How fast a card settles toward where it should be: the share of the way covered per

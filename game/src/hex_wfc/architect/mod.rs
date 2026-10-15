@@ -54,6 +54,8 @@ pub(crate) struct ArchitectDesk {
     /// (the wheel, or + and -). Z sets both back.
     pub pan: Vec2,
     pub zoom: f32,
+    /// Whether the help card is out: the keys and the legend (`chrome`).
+    pub help: bool,
     /// Where a controller's cursor stands on the floor in view, in plan metres, while a
     /// controller is pointing rather than the mouse.
     pub pad_cursor: Option<Vec2>,
@@ -262,6 +264,7 @@ impl ArchitectDesk {
             whole_floor: false,
             pan: Vec2::ZERO,
             zoom: 1.0,
+            help: false,
             pad_cursor: None,
             pad: false,
             eyes: None,
@@ -277,11 +280,13 @@ mod building;
 pub(super) mod capture;
 mod card_spin;
 mod cards;
+mod chrome;
 mod desk;
 mod eyes;
 mod feedback;
 mod fit;
 mod hand;
+mod idle;
 mod input;
 mod overlay;
 mod pad;
@@ -290,6 +295,7 @@ mod pick;
 mod readout;
 mod requests;
 mod stack;
+mod table;
 mod tokens;
 mod words;
 
@@ -313,7 +319,7 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         board::frame,
         stack::frame,
         building::clear,
-        building::draw,
+        (table::lay, building::draw),
         (board::draw_marks, paths::draw),
         overlay::draw,
         feedback::build_in,
@@ -321,7 +327,14 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         feedback::sounds,
         stack::draw,
         // Grouped for the tuple's limit: the hand's art, then how it is held.
-        (cards::sync, card_spin::spin, hand::animate, hand::glyphs),
+        (
+            cards::sync,
+            card_spin::spin,
+            hand::animate,
+            hand::glyphs,
+            chrome::sync,
+            idle::animate,
+        ),
         // Grouped: the system tuple's limit, and the scan feeds the readout.
         (fit::scan, readout::sync).chain(),
         readout::prompts,
@@ -342,6 +355,7 @@ pub(super) fn cleanup(mut commands: Commands) {
     commands.remove_resource::<building::Building>();
     commands.remove_resource::<paths::Paths>();
     commands.remove_resource::<hand::Glyphs>();
+    commands.remove_resource::<table::Table>();
     commands.remove_resource::<fit::HandFit>();
 }
 
@@ -414,6 +428,7 @@ fn init_building(
     building: Option<Res<building::Building>>,
     paths: Option<Res<paths::Paths>>,
     glyphs: Option<Res<hand::Glyphs>>,
+    table: Option<Res<table::Table>>,
     fit: Option<Res<fit::HandFit>>,
 ) {
     if building.is_none() {
@@ -424,6 +439,9 @@ fn init_building(
     }
     if glyphs.is_none() {
         commands.init_resource::<hand::Glyphs>();
+    }
+    if table.is_none() {
+        commands.init_resource::<table::Table>();
     }
     if fit.is_none() {
         commands.init_resource::<fit::HandFit>();

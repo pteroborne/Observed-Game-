@@ -451,3 +451,43 @@ unreliable.
   about: a hold nobody selected never wins the Rogue the match.
 
 Ascent input version 14, LAN protocol 29.
+
+## The desk, decluttered, and the board on its table (2026-10-15)
+
+Will: "another pass to the UI/UX for the architect - I'm seeing a bit of clutter, overlap,
+etc. In particular, let's think of ways to make the board itself look fun"
+([before](../evidence/desk_2026_10_15/before.png),
+[after](../evidence/desk_2026_10_15/board-on-its-table.png)).
+
+### Clutter and overlap
+
+- **The board fills its space.** It was framed by its plan's bounding box turned to the
+  isometric bearing, a third of the size it could be, and on floor one by the lattice
+  round the hexagon. It is framed by the outline of its cells as the camera sees them
+  (`pick::frame`), and an opening's floor by its hexagon.
+- **The hand is held low.** A card at rest shows its top, name, glyph and most of its
+  tile, the rest below the window's edge; pointed at, it rises whole. The board gains the
+  height of most of a card.
+- **Keys and legend on H.** The seventeen-line key at the foot of the side panel and the
+  controls under the hand are one card over the board (`architect::chrome`,
+  [the card](../evidence/desk_2026_10_15/keys-and-legend.png)), out and away on H or its
+  button, away on Esc.
+- **The card panel** shows no second picture of the card (the card itself rises from the
+  hand), turns and plays from one row, discards or puts down from another, and offers to
+  go to another floor only when the card fits there and not here
+  ([picked up](../evidence/desk_2026_10_15/card-picked-up.png)).
+- **Nothing wraps:** the floor's name on one line, button labels on one line and shorter,
+  each reward on its own line.
+
+### The board, fun
+
+- **On a table** (`architect::table`): green felt under a lamp, light over the middle
+  falling off to dark, with a grain.
+- **A board**: an opening's floor is a hexagonal wooden board, its frame standing out past
+  the cells, its empty cells dark slots in it, a gold trim round the play area. Other
+  floors lie on a wooden slab under their cells. The two floors once drawn hazed beneath
+  the board are gone; the climb is the side panel's to show.
+- **Pieces** (`architect::idle`): an Observer is a pawn, base, body and eye, bobbing; a
+  Guardian hovers and turns; a wonder's prize turns slowly on its base; a sealed lair's
+  bar breathes; the goal's flag flutters. Slow and out of step, so nothing reads as an
+  event.

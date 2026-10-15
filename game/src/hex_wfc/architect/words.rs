@@ -149,41 +149,42 @@ pub(super) const fn button_label(action: DeskButton, pad: bool) -> &'static str 
         (DeskButton::FloorUp, _) => "FLOOR UP  >",
         (DeskButton::GoToFit, false) => "GO TO A FLOOR IT FITS   [G]",
         (DeskButton::GoToFit, true) => "GO TO A FLOOR IT FITS",
-        (DeskButton::Observers, false) => "GO TO YOUR OBSERVERS' FLOOR   [O]",
-        (DeskButton::Observers, true) => "GO TO YOUR OBSERVERS' FLOOR",
-        (DeskButton::Discard, false) => "DISCARD AND DRAW   [X]",
-        (DeskButton::Discard, true) => "DISCARD AND DRAW   [X]",
-        (DeskButton::TurnLeft, false) => "Q   TURN",
-        (DeskButton::TurnLeft, true) => "LB   TURN",
-        (DeskButton::TurnRight, false) => "TURN   E",
-        (DeskButton::TurnRight, true) => "TURN   RB",
-        (DeskButton::Play, false) => "PLAY CARD   [SPACE]",
-        (DeskButton::Play, true) => "PLAY CARD   [A]",
-        (DeskButton::Cancel, false) => "CANCEL   [ESC]",
-        (DeskButton::Cancel, true) => "CANCEL   [B]",
+        (DeskButton::Observers, false) => "FLOOR  [O]",
+        (DeskButton::Observers, true) => "FLOOR",
+        (DeskButton::Discard, _) => "DISCARD [X]",
+        (DeskButton::TurnLeft, false) => "< Q",
+        (DeskButton::TurnLeft, true) => "< LB",
+        (DeskButton::TurnRight, false) => "E >",
+        (DeskButton::TurnRight, true) => "RB >",
+        (DeskButton::Play, false) => "PLAY [SPACE]",
+        (DeskButton::Play, true) => "PLAY  [A]",
+        (DeskButton::Cancel, false) => "PUT DOWN [ESC]",
+        (DeskButton::Cancel, true) => "PUT DOWN [B]",
         (DeskButton::Answer, false) => "ANSWER   [F]",
         (DeskButton::Answer, true) => "ANSWER   [Y]",
-        (DeskButton::Look, false) => "LOOK THROUGH THEIR EYES   [V]",
-        (DeskButton::Look, true) => "LOOK THROUGH THEIR EYES   [VIEW]",
+        (DeskButton::Look, false) => "EYES  [V]",
+        (DeskButton::Look, true) => "EYES",
+        (DeskButton::Help, false) => "KEYS AND LEGEND   [H]",
+        (DeskButton::Help, true) => "KEYS AND LEGEND",
     }
 }
 
-/// The line of controls under the hand.
+/// The controls, a line each, as the help card lists them (`chrome`).
 #[must_use]
 pub(super) const fn controls(pad: bool, rogue: bool) -> &'static str {
     match (pad, rogue) {
         (true, false) => {
-            "LS point  >  A aim  >  LB/RB turn  >  A again play     B back   Y answer   D-pad < > card  ^ v floor   R3 requisition"
+            "LS         point\nA          aim, then play\nLB / RB    turn\nB          put down\nY          answer a request\nD-pad < >  card\nD-pad ^ v  floor\nR3         requisition"
         }
         (false, false) => {
-            "1-6 card > click aim > Q/E turn > Space play   X discard  Esc back  F answer  [ ] floor  Z frame  +/- zoom  MMB pan  R requisition"
+            "1-6        pick a card\nclick      aim; again to play\nQ / E      turn\nSpace      play\nX          discard and draw\nEsc        put down\nF          answer a request\n[ / ]      floor down / up\nZ          frame floor / team\n+ / -      zoom\nMMB drag   pan\nR          requisition\nH          this card"
         }
         // Nobody asks the Rogue for help, and a requisition is a team's.
         (true, true) => {
-            "LS point  >  A aim  >  LB/RB turn  >  A again play     B back   D-pad < > card  ^ v floor"
+            "LS         point\nA          aim, then play\nLB / RB    turn\nB          put down\nD-pad < >  card\nD-pad ^ v  floor"
         }
         (false, true) => {
-            "1-6 card > click aim > Q/E turn > Space play   Esc back  [ ] floor  Z frame  +/- zoom  MMB pan"
+            "1-6        pick a card\nclick      aim; again to play\nQ / E      turn\nSpace      play\nEsc        put down\n[ / ]      floor down / up\nZ          frame floor / team\n+ / -      zoom\nMMB drag   pan\nH          this card"
         }
     }
 }
@@ -212,13 +213,14 @@ pub(super) fn rewards(claimed: &[WonderKind], owed: Option<u32>) -> String {
     let mut said = if claimed.is_empty() {
         "REWARDS  none yet".to_owned()
     } else {
+        // One a line, under each other, so two never wrap in the side panel.
         format!(
             "REWARDS  {}",
             claimed
                 .iter()
                 .map(|&kind| reward(kind))
                 .collect::<Vec<_>>()
-                .join("  /  ")
+                .join("\n         ")
         )
     };
     if let Some(owed) = owed {
@@ -282,7 +284,7 @@ mod tests {
         assert_eq!(rewards(&[], None), "REWARDS  none yet");
         assert_eq!(
             rewards(&[WonderKind::Generator, WonderKind::Archive], Some(1)),
-            "REWARDS  COOLDOWN 3/5  /  FREE DISCARDS\nROGUE IS OWED 1 TILE"
+            "REWARDS  COOLDOWN 3/5\n         FREE DISCARDS\nROGUE IS OWED 1 TILE"
         );
         assert_eq!(
             owed_to_rogue(&[(0, 3), (1, 0)]),

@@ -200,7 +200,12 @@ pub(super) fn input(
     if buttons.just_pressed(MouseButton::Right) {
         desk.put_down();
     }
-    if keys.just_pressed(KeyCode::Escape) || pressed(DeskButton::Cancel) {
+    // The help card: H or its button, out and away; Esc puts it away before anything else.
+    if keys.just_pressed(KeyCode::KeyH) || pressed(DeskButton::Help) {
+        desk.help = !desk.help;
+    } else if desk.help && keys.just_pressed(KeyCode::Escape) {
+        desk.help = false;
+    } else if keys.just_pressed(KeyCode::Escape) || pressed(DeskButton::Cancel) {
         desk.cancel();
     }
 

@@ -29,20 +29,20 @@ pub(super) const TOP_BAR: f32 = 56.0;
 pub(super) const PANEL_WIDTH: f32 = 250.0;
 pub(super) const CARD_PANEL_WIDTH: f32 = 270.0;
 pub(super) const GAP: f32 = 16.0;
-// Reserve three detail lines so Station copy stays above the control strip, and one
-// more for where the card fits (`fit::badge`).
-const CARD: Vec2 = Vec2::new(176.0, 230.0);
-/// Under the cards: the line of controls.
-const STRIP: f32 = 28.0;
-pub(super) const HAND_HEIGHT: f32 = CARD.y + STRIP + 18.0;
-/// A card's miniature, and the card panel's larger one, in the image's proportions.
+// Room for three detail lines, and one more for where the card fits (`fit::badge`).
+pub(super) const CARD: Vec2 = Vec2::new(176.0, 230.0);
+/// How much of a card in hand shows while it rests: its name, glyph and most of its tile.
+/// The rest is below the window's edge, as a held hand is, and a card pointed at rises
+/// whole (`hand`): the 2026-10-15 playtest found the hand took a third of the screen.
+pub(super) const PEEK: f32 = 150.0;
+pub(super) const HAND_HEIGHT: f32 = PEEK + 8.0;
+/// A card's miniature, in the image's proportions.
 const ART: Vec2 = Vec2::new(154.0, 98.0);
 /// How far each card overlaps the one before it, as cards held in a hand do: six fit
 /// beside the side panel at 1280 pixels (a claimed station's sixth card).
 const OVERLAP: f32 = 22.0;
 /// The road glyph in a card's corner, in pixels.
 const GLYPH_SIZE: f32 = 28.0;
-const PANEL_ART: Vec2 = Vec2::new(234.0, 158.0);
 
 #[derive(Component)]
 pub(super) struct DeskUi;
@@ -106,13 +106,12 @@ pub(super) enum DeskButton {
     Cancel,
     Answer,
     Look,
+    /// The keys and the legend, on a card over the board (`chrome`).
+    Help,
 }
 
 #[derive(Component)]
 pub(super) struct CardPanel;
-
-#[derive(Component)]
-pub(super) struct CardPanelArt;
 
 #[derive(Component)]
 pub(super) struct PlayLabel;
@@ -121,7 +120,7 @@ pub(super) struct PlayLabel;
 #[derive(Component)]
 pub(super) struct ButtonLabel(pub(super) DeskButton);
 
-/// The line of controls under the hand.
+/// The list of controls, on the help card (`chrome`).
 #[derive(Component)]
 pub(super) struct ControlStrip;
 
@@ -153,7 +152,8 @@ pub(super) fn spawn(
             top_bar(root);
             side_panel(root);
             hand(root, &art);
-            card_panel(root, &art);
+            card_panel(root);
+            super::chrome::help_card(root);
             root.spawn((
                 Line::Message,
                 Text::new(""),
@@ -181,12 +181,7 @@ fn label(text: &str, size: f32, role: Role) -> impl Bundle {
     (Text::new(text), text_font(size), TextColor(color(role)))
 }
 
-/// A bordered button saying `text`.
-fn button(parent: &mut ChildSpawnerCommands, action: DeskButton, grow: bool) {
-    button_sized(parent, action, grow, 13.0);
-}
-
-/// As [`button`], its label `size` pixels high.
+/// A bordered button saying what `action` does, its label `size` pixels high.
 fn button_sized(parent: &mut ChildSpawnerCommands, action: DeskButton, grow: bool, size: f32) {
     let text = super::words::button_label(action, false);
     parent
@@ -194,7 +189,7 @@ fn button_sized(parent: &mut ChildSpawnerCommands, action: DeskButton, grow: boo
             action,
             Button,
             Node {
-                padding: UiRect::axes(px(12), px(8)),
+                padding: UiRect::axes(px(if size < 14.0 { 8.0 } else { 12.0 }), px(8)),
                 border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px(4)),
                 justify_content: JustifyContent::Center,
@@ -205,7 +200,12 @@ fn button_sized(parent: &mut ChildSpawnerCommands, action: DeskButton, grow: boo
             BorderColor::all(color(Role::Border)),
         ))
         .with_children(|button| {
-            let mut text = button.spawn((ButtonLabel(action), label(text, size, Role::Text)));
+            // On one line: a label wrapped in a half-width button read as two buttons.
+            let mut text = button.spawn((
+                ButtonLabel(action),
+                label(text, size, Role::Text),
+                TextLayout::no_wrap(),
+            ));
             if action == DeskButton::Play {
                 text.insert(PlayLabel);
             }
@@ -263,8 +263,8 @@ fn top_bar(root: &mut ChildSpawnerCommands) {
             button_sized(switcher, DeskButton::FloorDown, false, 16.0);
             switcher.spawn((
                 Line::Floor,
-                label("", 15.0, Role::Text),
-                TextLayout::justify(Justify::Center),
+                label("", 14.0, Role::Text),
+                TextLayout::no_wrap(),
                 Node {
                     min_width: px(220),
                     justify_content: JustifyContent::Center,
@@ -302,28 +302,38 @@ fn side_panel(root: &mut ChildSpawnerCommands) {
         panel.spawn((Line::Observers, label("", 13.0, Role::Text)));
         panel.spawn((Line::Pressure, label("", 12.0, Role::Guardian)));
         panel.spawn((Line::Rewards, label("", 12.0, Role::Fixture)));
-        button(panel, DeskButton::Observers, false);
-        // A team's alone: its eyes and its requests. The Rogue board has neither.
+        // To the team: its floor, and (a team's alone) its eyes, side by side.
+        panel
+            .spawn(Node {
+                column_gap: px(8),
+                ..default()
+            })
+            .with_children(|row| {
+                button_sized(row, DeskButton::Observers, true, 12.0);
+                row.spawn((
+                    TeamOnly,
+                    Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    },
+                ))
+                .with_children(|look| button_sized(look, DeskButton::Look, true, 12.0));
+            });
+        // A team's alone: its requests. The Rogue board has none.
         panel
             .spawn((
                 TeamOnly,
                 Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
+                    row_gap: px(8),
+                    margin: UiRect::top(px(6)),
                     ..default()
                 },
             ))
             .with_children(|team| {
-                button(team, DeskButton::Look, false);
-                team.spawn((
-                    label("REQUESTS", 12.0, Role::Muted),
-                    Node {
-                        margin: UiRect::top(px(8)),
-                        ..default()
-                    },
-                ));
+                team.spawn(label("REQUESTS", 12.0, Role::Muted));
                 team.spawn((Line::Requests, label("", 12.0, Role::Text)));
-                button(team, DeskButton::Answer, false);
+                button_sized(team, DeskButton::Answer, false, 12.0);
             });
         panel.spawn((
             label("THE CLIMB  (click a floor)", 12.0, Role::Muted),
@@ -337,47 +347,30 @@ fn side_panel(root: &mut ChildSpawnerCommands) {
             super::stack::StackSpace,
             Node {
                 width: percent(100),
-                height: px(220),
+                height: px(240),
                 ..default()
             },
         ));
-        panel.spawn((
-            label(
-                "KEY\nCyan piece   Observer\nRed piece    Guardian\nRed eye      Rogue sensor\nBlue         plan, not walked\nGold stack   generator\nCyan plinth  station\nGold base    wonder\nRed bar      sealed lair\nRed diamond  Rogue tile\nGreen flag   the goal\nRoad         cyan yours, amber rival\nGreen ring   can build here\nRed ring     contradiction\nViolet ring  prison lobby\nChevron      stair or ramp",
-                12.0,
-                Role::Muted,
-            ),
-            Node {
+        // The key and the controls are a card over the board, on H (`chrome`): seventeen
+        // lines of legend here crowded everything above them.
+        panel
+            .spawn(Node {
                 margin: UiRect::top(Val::Auto),
                 ..default()
-            },
-        ));
+            })
+            .with_children(|foot| button_sized(foot, DeskButton::Help, true, 12.0));
     });
 }
 
 fn hand(root: &mut ChildSpawnerCommands, art: &CardArt) {
-    // The hand's own table, so the board ends where the hand begins.
-    root.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(PANEL_WIDTH),
-            right: px(0),
-            bottom: px(0),
-            height: px(HAND_HEIGHT),
-            border: UiRect::top(px(1)),
-            ..default()
-        },
-        BackgroundColor(color(Role::Panel)),
-        BorderColor::all(color(Role::Border)),
-    ));
     // The hand, held (`hand`): the cards overlap, fanned, and each is framed in its
     // district's colour, with its number key, its road glyph and its tile in a window.
     root.spawn(Node {
         position_type: PositionType::Absolute,
         left: px(PANEL_WIDTH),
         right: px(0),
-        // Clear of the controls line, where the fan's outer cards dip.
-        bottom: px(STRIP + 4.0),
+        // Held low: only the top of each card shows until it is pointed at.
+        bottom: px(PEEK - CARD.y),
         justify_content: JustifyContent::Center,
         ..default()
     })
@@ -479,22 +472,12 @@ fn hand(root: &mut ChildSpawnerCommands, art: &CardArt) {
             });
         }
     });
-    root.spawn((
-        ControlStrip,
-        label(super::words::controls(false, false), 12.0, Role::Muted),
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(PANEL_WIDTH),
-            right: px(0),
-            bottom: px(7),
-            justify_content: JustifyContent::Center,
-            ..default()
-        },
-        TextLayout::justify(Justify::Center),
-    ));
 }
 
-fn card_panel(root: &mut ChildSpawnerCommands, art: &CardArt) {
+/// The card picked up, at the right: what it is, where it is aimed, the rules' verdict,
+/// and turn, play, discard or put it down. The card itself shows the tile, raised from the
+/// hand, so the panel does not show it again; and it ends above the hand.
+fn card_panel(root: &mut ChildSpawnerCommands) {
     root.spawn((
         CardPanel,
         Node {
@@ -503,10 +486,10 @@ fn card_panel(root: &mut ChildSpawnerCommands, art: &CardArt) {
             top: px(TOP_BAR + GAP),
             width: px(CARD_PANEL_WIDTH),
             flex_direction: FlexDirection::Column,
-            row_gap: px(10),
-            padding: UiRect::all(px(18)),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(6)),
+            row_gap: px(9),
+            padding: UiRect::all(px(16)),
+            border: UiRect::all(px(2)),
+            border_radius: BorderRadius::all(px(10)),
             ..default()
         },
         BackgroundColor(color(Role::Panel)),
@@ -514,37 +497,38 @@ fn card_panel(root: &mut ChildSpawnerCommands, art: &CardArt) {
         Visibility::Hidden,
     ))
     .with_children(|panel| {
-        panel.spawn((Line::CardName, label("", 22.0, Role::Text)));
+        panel.spawn((Line::CardName, label("", 20.0, Role::Text)));
         panel.spawn((Line::CardDistrict, label("", 12.0, Role::Muted)));
-        panel.spawn((
-            CardPanelArt,
-            ImageNode::new(art.images[0].clone()),
-            Node {
-                width: px(PANEL_ART.x),
-                height: px(PANEL_ART.y),
-                border_radius: BorderRadius::all(px(4)),
-                ..default()
-            },
-        ));
         panel.spawn((Line::CardWhere, label("", 13.0, Role::Muted)));
         panel.spawn((Line::Verdict, label("", 15.0, Role::Valid)));
-        panel.spawn((Line::CardFits, label("", 13.0, Role::Text)));
-        button(panel, DeskButton::GoToFit, false);
+        panel.spawn((Line::CardFits, label("", 12.0, Role::Text)));
+        // Only while the card fits somewhere other than this floor (`chrome`).
+        panel
+            .spawn((super::chrome::GoToFitRow, Node::default()))
+            .with_children(|row| button_sized(row, DeskButton::GoToFit, true, 12.0));
         panel
             .spawn(Node {
-                column_gap: px(8),
+                column_gap: px(6),
+                margin: UiRect::top(px(4)),
                 ..default()
             })
-            .with_children(|turn| {
-                button(turn, DeskButton::TurnLeft, true);
-                button(turn, DeskButton::TurnRight, true);
+            .with_children(|row| {
+                button_sized(row, DeskButton::TurnLeft, false, 13.0);
+                button_sized(row, DeskButton::Play, true, 13.0);
+                button_sized(row, DeskButton::TurnRight, false, 13.0);
             });
-        button(panel, DeskButton::Play, false);
-        button(panel, DeskButton::Discard, false);
-        button(panel, DeskButton::Cancel, false);
+        panel
+            .spawn(Node {
+                column_gap: px(6),
+                ..default()
+            })
+            .with_children(|row| {
+                button_sized(row, DeskButton::Discard, true, 12.0);
+                button_sized(row, DeskButton::Cancel, true, 12.0);
+            });
         panel.spawn(label(
-            "Aim at a cell, inspect the amber preview, then play the card.",
-            12.0,
+            "Click a cell to aim; click it again, or Space, to play.",
+            11.0,
             Role::Muted,
         ));
     });

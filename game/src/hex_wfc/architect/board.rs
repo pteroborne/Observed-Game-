@@ -188,8 +188,27 @@ pub(super) fn frame(
             .chain(rules.opening_stair)
             .filter(|cell| cell.level == desk.floor)
             .collect();
+        // An opening's floor is its hexagon, framed whole: the team's ground on it is the
+        // ring, and the cells round that are rock.
+        if rules
+            .opening_hexagon
+            .is_some_and(|(centre, _)| centre.level == desk.floor)
+        {
+            let cells = knowledge
+                .cells
+                .keys()
+                .copied()
+                .filter(|&cell| cell.level == desk.floor && !rules.outside_opening(cell));
+            return pick::frame(cells, desk.floor, size, margins);
+        }
         if desk.whole_floor || ground.is_empty() {
-            let cells = knowledge.cells.keys().copied().chain(observers);
+            // An opening's floor is its hexagon; the rock round it is nothing to frame.
+            let cells = knowledge
+                .cells
+                .keys()
+                .copied()
+                .chain(observers)
+                .filter(|&cell| !rules.outside_opening(cell));
             return pick::frame(
                 cells.filter(|cell| cell.level == desk.floor),
                 desk.floor,
@@ -377,7 +396,7 @@ pub(super) fn draw_marks(
             (placement.down, false, &descend),
         ] {
             if port != PortClass::Sealed {
-                for bar in chevron(on_deck(cell, 3.2), up) {
+                for bar in super::tokens::chevron(on_deck(cell, 3.2), up) {
                     spawn(&mut commands, &board.bar, material.clone(), bar);
                 }
             }
@@ -539,34 +558,23 @@ pub(super) fn draw_marks(
         let mesh = match token.piece {
             super::tokens::Piece::Disc => &board.disc,
             super::tokens::Piece::Block => &board.bar,
+            super::tokens::Piece::Eye => &board.eye,
+            super::tokens::Piece::Pyramid => &board.pyramid,
         };
-        spawn(&mut commands, mesh, paint(token.role), token.at);
-    }
-    let eye = paint(Role::Observer);
-    for observer in rules.observers.values() {
-        if desk.shows(observer, knowledge)
-            && observer.state == ObserverState::Active
-            && observer.cell.level == floor
-        {
-            spawn(
-                &mut commands,
-                &board.eye,
-                eye.clone(),
-                Transform::from_translation(on_deck(observer.cell, 2.6)),
-            );
-        }
-    }
-    let hunter = paint(Role::Guardian);
-    for id in &knowledge.visible_guardians {
-        if let Some(guardian) = rules.guardians.get(id)
-            && guardian.cell.level == floor
-        {
-            spawn(
-                &mut commands,
-                &board.pyramid,
-                hunter.clone(),
-                Transform::from_translation(on_deck(guardian.cell, 0.5)),
-            );
+        let mut piece = commands.spawn((
+            BoardMark,
+            DespawnOnExit(GameState::HexWfc),
+            Mesh3d(mesh.clone()),
+            MeshMaterial3d(paint(token.role)),
+            token.at,
+            layer.clone(),
+        ));
+        if let Some((motion, phase)) = token.motion {
+            piece.insert(super::idle::Idle {
+                rest: token.at,
+                motion,
+                phase,
+            });
         }
     }
 }
@@ -579,15 +587,4 @@ pub(super) fn signal(role: Role) -> StandardMaterial {
         unlit: true,
         ..default()
     }
-}
-
-/// The two bars of a chevron standing over a cell, pointing up (`up`) or down.
-fn chevron(at: Vec3, up: bool) -> [Transform; 2] {
-    let tilt = if up { 0.75 } else { -0.75 };
-    let bar = |x: f32, lean: f32| {
-        Transform::from_translation(at + Vec3::new(x, 0.0, 0.0))
-            .with_rotation(Quat::from_rotation_z(lean))
-            .with_scale(Vec3::new(3.4, 0.9, 0.9))
-    };
-    [bar(-1.1, tilt), bar(1.1, -tilt)]
 }

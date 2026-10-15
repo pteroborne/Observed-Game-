@@ -64,7 +64,8 @@ impl ArchitectLab {
     }
 
     /// Whether `cell` is outside an opening's hexagon.
-    pub(crate) fn outside_opening(&self, cell: HexCoord) -> bool {
+    #[must_use]
+    pub fn outside_opening(&self, cell: HexCoord) -> bool {
         self.opening_hexagon.is_some_and(|(centre, radius)| {
             cell.level == centre.level && lateral_distance(cell, centre) > u32::from(radius)
         })

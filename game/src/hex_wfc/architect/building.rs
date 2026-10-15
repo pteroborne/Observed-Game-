@@ -16,8 +16,9 @@
 //! before the first blueprint, a cell that has changed since the team saw it is projected
 //! from the placement it remembers (`project_hypothetical_cell`).
 //!
-//! The floor in view is drawn with the two below it as hazed context decks, so the climb
-//! is under the board rather than only beside it.
+//! The floor in view is drawn alone, on its board on the table (`table`): the two floors
+//! once drawn hazed beneath it showed through the table, and the climb is the side panel's
+//! to show (`stack`), after the 2026-10-15 playtest found the board cluttered.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -40,8 +41,9 @@ use super::pick;
 use crate::GameState;
 use crate::hex_wfc::sim::HexWfcRuntime;
 
-/// How many floors below the one in view are drawn, as context.
-const CONTEXT_FLOORS: u8 = 2;
+/// How many floors below the one in view are drawn, as context: none, as the board lies
+/// on its table.
+const CONTEXT_FLOORS: u8 = 0;
 /// Walls are capped this high above their floor, and the near ones lower still, so a
 /// room is open to the camera and its doorways still read.
 const WALL_CAP: f32 = 2.6;
