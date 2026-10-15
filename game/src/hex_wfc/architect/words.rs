@@ -19,6 +19,7 @@ pub(super) const fn card_name(kind: CardKind) -> &'static str {
         CardKind::Tile(TileShape::Hall) => "HALL",
         CardKind::Tile(TileShape::Tee) => "T JUNCTION",
         CardKind::Tile(TileShape::WideBend) => "WIDE TURN",
+        CardKind::Tile(TileShape::Fan) => "FAN",
         CardKind::Door => "DOOR",
         CardKind::Station => "STATION",
         CardKind::Stair => "STAIR",
@@ -46,6 +47,7 @@ pub(super) const fn card_detail(kind: CardKind) -> &'static str {
         CardKind::Tile(TileShape::Hall) => "4 ways",
         CardKind::Tile(TileShape::Tee) => "3 ways, a T",
         CardKind::Tile(TileShape::WideBend) => "2 ways, a wide turn",
+        CardKind::Tile(TileShape::Fan) => "3 ways, side by side",
         CardKind::Door => "on a doorway",
         CardKind::Station => "recharges your team on a powered floor",
         CardKind::Stair => "climbs a floor",
@@ -174,14 +176,14 @@ pub(super) const fn controls(pad: bool, rogue: bool) -> &'static str {
             "LS point  >  A aim  >  LB/RB turn  >  A again play     B back   Y answer   D-pad < > card  ^ v floor   R3 requisition"
         }
         (false, false) => {
-            "1-6 card  >  click to aim  >  Q/E turn  >  Space play     X discard   Esc back   F answer   [ / ] floor   Z zoom   R requisition"
+            "1-6 card > click aim > Q/E turn > Space play   X discard  Esc back  F answer  [ ] floor  Z frame  +/- zoom  MMB pan  R requisition"
         }
         // Nobody asks the Rogue for help, and a requisition is a team's.
         (true, true) => {
             "LS point  >  A aim  >  LB/RB turn  >  A again play     B back   D-pad < > card  ^ v floor"
         }
         (false, true) => {
-            "1-6 card  >  click a cell to aim  >  Q/E turn  >  Space play     Esc back   [ / ] floor   Z zoom"
+            "1-6 card > click aim > Q/E turn > Space play   Esc back  [ ] floor  Z frame  +/- zoom  MMB pan"
         }
     }
 }

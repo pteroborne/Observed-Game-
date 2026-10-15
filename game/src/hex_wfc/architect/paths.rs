@@ -2,8 +2,9 @@
 //! road tiles show theirs.
 //!
 //! The 2026-10-13 playtest found the board "a little too washed out" to tell what a tile
-//! is: the real hulls, cut away and shaded, read as rooms, not as pieces. So every hall on
-//! the floor in view carries a flat ribbon from its centre out through each open doorway,
+//! is: the real hulls, cut away and shaded, read as rooms, not as pieces. So every hall and
+//! room on the floor in view carries a flat ribbon from its centre out through each doorway
+//! the rules join it by,
 //! the same shape its card shows, and a dark edge, so neighbours read as separate pieces
 //! laid side by side. A route is then a road you can follow by eye, and where it stops.
 //!
@@ -80,11 +81,14 @@ pub(super) fn draw(
         .filter(|(cell, _)| cell.level == floor)
         .filter_map(|(&cell, known)| {
             let placement = desk.believed(cell, Some(known))?;
-            let hall = matches!(
+            // Halls, and rooms too: a wonder's three cells joined inside it and out through
+            // its doorways, so whether a route goes through one reads off the board (the
+            // 2026-10-14 playtest could not tell). A stair is the flag's to mark.
+            let drawn = !matches!(
                 placement.archetype,
-                HexArchetype::Straight | HexArchetype::Corner | HexArchetype::Junction
+                HexArchetype::Void | HexArchetype::Climb { .. }
             );
-            (placement.space.built() && hall)
+            (placement.space.built() && drawn && placement.doors != 0)
                 .then(|| (cell, placement.doors, laid_by(rules, cell, team)))
         })
         .collect();

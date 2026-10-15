@@ -412,3 +412,42 @@ now builds that trap.
   kept passing on a partial repair the old deck happened to offer. The Rogue plays it now.
 
 Ascent input version 13, LAN protocol 28.
+
+## After the 2026-10-14 playtest
+
+Will: generally better, but it crashed (the first in a long while); some paths through the
+wonders were unclear; stair and cistern cards were dealt and then refused; a card with
+three doorways side by side would help; middle-drag to pan and zoom keys, as the wheel was
+unreliable.
+
+- **The crash.** Nothing of it survived: a panic prints only to the console the game was
+  started from. Every panic now also writes a report, with a full backtrace, to
+  `crashes/` beside the settings (`~/.config/observed2/crashes/` on Linux;
+  `game/src/crash_log.rs`). The cause is still unknown.
+- **Paths through the wonders.** The board's roads now run through every built room
+  cell along the doorways the rules join it by, a wonder's three cells joined inside it
+  and out through its doorways, so whether a route goes through one reads off the board.
+- **Stair and cistern cards.** The hand was kept to tiles only while the team's route
+  was unfinished; the moment it opened, with the team still on floor one, which refuses
+  both, they were dealt. It is kept to tiles while the whole team is on floor one
+  (`ArchitectLab::all_on_opening_floor`).
+- **The fan** (`TileShape::Fan`, "FAN / 3 ways, side by side"), two to a district in every
+  deck. With it every pattern of two or three doorways has a card; four in a row still
+  has none, so the doorstep check stays and its test builds that trap.
+- **Pan and zoom.** Middle-drag pans, the floor under the cursor staying under it; the
+  wheel, + and - (keyboard or keypad) zoom by steps; Z frames the whole floor or the team's
+  ground and sets the view back.
+
+- **Found on the way: a launch that could not start.** On the LAN server's default
+  lattice (12 by 9), rooms reaching from floor one into floor two can stand on the
+  hexagon's edge; the opening keeps such rooms whole, and the ring was laid over them, so
+  the facility refused the whole opening (`Opening(Clearing)`) on seeds 23, 24 and 27 of
+  40. The server seeds by the clock, so it struck at random. The ring now goes round
+  what the opening keeps, opening onto it only where it opens back
+  (`the_ring_goes_round_rooms_the_opening_keeps`). Whether this was the playtest's crash is
+  not known: a launch that cannot start reports an error, it does not crash the game.
+- **Two tests made deterministic again.** `darkness_ends_a_match_only_when_it_is_the_objective`
+  now plays the eight-floor lab with power that never comes back, and asserts what it is
+  about: a hold nobody selected never wins the Rogue the match.
+
+Ascent input version 14, LAN protocol 29.

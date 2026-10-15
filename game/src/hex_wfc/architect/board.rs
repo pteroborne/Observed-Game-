@@ -220,6 +220,7 @@ pub(super) fn frame(
         )
         .expect("a lattice has corners")
     });
+    let target = pick::adjusted(target, desk.pan, desk.zoom);
     let (framing, margins) = match (board.framing, board.margins) {
         (Some((from, was)), Some(margins_were)) if was == size => (
             pick::ease(from, target, GLIDE, time.delta_secs()),

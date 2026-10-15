@@ -18,6 +18,9 @@ use crate::hex_wfc::overlay::MatchOverlayState;
 use crate::hex_wfc::sim::HexWfcRuntime;
 use crate::screens::widgets::UiInputCapture;
 
+/// How much one step of the wheel, + or - zooms the board.
+const ZOOM_STEP: f32 = 1.2;
+
 /// A card's number key: six, for a hand a claimed station has grown.
 const CARD_KEYS: [KeyCode; 6] = [
     KeyCode::Digit1,
@@ -27,6 +30,16 @@ const CARD_KEYS: [KeyCode; 6] = [
     KeyCode::Digit5,
     KeyCode::Digit6,
 ];
+
+/// Whether the desk is live, and what the mouse has done: where the cursor last was, the
+/// wheel's turns, and where a middle-drag last held the floor.
+type DeskSenses<'w, 's> = (
+    Res<'w, MatchOverlayState>,
+    Res<'w, UiInputCapture>,
+    Local<'s, Option<Vec2>>,
+    MessageReader<'w, 's, MouseWheel>,
+    Local<'s, Option<Vec2>>,
+);
 
 /// The hand's cards and the desk's buttons, as the pointer finds them.
 type DeskPresses<'w, 's> = (
@@ -45,16 +58,11 @@ pub(super) fn input(
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window>,
-    board: Res<Board>,
+    mut board: ResMut<Board>,
     (runtime, fit): (Res<HexWfcRuntime>, Option<Res<super::fit::HandFit>>),
     mut desk: ResMut<ArchitectDesk>,
     (cards, controls): DeskPresses,
-    (overlay, capture, mut last_cursor, mut wheel): (
-        Res<MatchOverlayState>,
-        Res<UiInputCapture>,
-        Local<Option<Vec2>>,
-        MessageReader<MouseWheel>,
-    ),
+    (overlay, capture, mut last_cursor, mut wheel, mut dragged_from): DeskSenses,
 ) {
     // The wheel's turns are read every frame, so none left over from elsewhere zoom later.
     let scrolled: f32 = wheel.read().map(|turn| turn.y).sum();
@@ -161,13 +169,27 @@ pub(super) fn input(
         let refusal = ascent.session().architect_refusal(desk.seat, discard);
         desk.settle(discard, refusal);
     }
-    // Zoom: Z between the team's ground and the whole floor, or the wheel, out and in.
+    // Zoom: Z between the team's ground and the whole floor, setting the view back; the
+    // wheel, + and - (on the keyboard's row or the keypad), in and out by steps (the
+    // 2026-10-14 playtest's wheel was unreliable).
     if keys.just_pressed(KeyCode::KeyZ) {
         desk.whole_floor = !desk.whole_floor;
-    } else if scrolled < 0.0 && !over_the_ui {
-        desk.whole_floor = true;
-    } else if scrolled > 0.0 && !over_the_ui {
-        desk.whole_floor = false;
+        desk.pan = Vec2::ZERO;
+        desk.zoom = 1.0;
+    }
+    let mut steps = if over_the_ui {
+        0.0
+    } else {
+        -scrolled.clamp(-3.0, 3.0)
+    };
+    if keys.just_pressed(KeyCode::Equal) || keys.just_pressed(KeyCode::NumpadAdd) {
+        steps -= 1.0;
+    }
+    if keys.just_pressed(KeyCode::Minus) || keys.just_pressed(KeyCode::NumpadSubtract) {
+        steps += 1.0;
+    }
+    if steps != 0.0 {
+        desk.zoom = (desk.zoom * ZOOM_STEP.powf(steps)).clamp(pick::ZOOM.0, pick::ZOOM.1);
     }
     if keys.just_pressed(KeyCode::KeyR) && !desk.rogue {
         desk.pending = Some(ArchitectCommand::Requisition);
@@ -193,6 +215,30 @@ pub(super) fn input(
             desk.pad = false;
         }
     }
+    // Middle-drag pans: the floor under the cursor stays under it, the board moved at
+    // once rather than eased after, so it is held like a table's map.
+    if buttons.pressed(MouseButton::Middle)
+        && !buttons.just_pressed(MouseButton::Middle)
+        && let (Some(was), Some(now), Some((framing, size))) =
+            (*dragged_from, cursor, board.framing)
+        && was != now
+    {
+        let on = |pixel| {
+            pick::on_deck(
+                pick::ray(board.camera, framing.metres_per_pixel, size, pixel),
+                desk.floor,
+            )
+        };
+        if let (Some(from), Some(to)) = (on(was), on(now)) {
+            let moved = from - to;
+            desk.pan += moved;
+            if let Some((framing, _)) = &mut board.framing {
+                framing.focus += Vec3::new(moved.x, 0.0, moved.y);
+            }
+            board.camera.translation += Vec3::new(moved.x, 0.0, moved.y);
+        }
+    }
+    *dragged_from = cursor.filter(|_| buttons.pressed(MouseButton::Middle));
     let margins = board_margins(desk.selected.is_some());
     let over_the_desk = over_the_ui
         || cursor

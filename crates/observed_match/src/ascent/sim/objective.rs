@@ -191,7 +191,9 @@ mod tests {
 #[cfg(test)]
 mod darkness_tests {
     use super::*;
-    use crate::ascent::sim::{ArchitectLab, ArchitectMode, MatchOutcome, ObserverState};
+    use crate::ascent::sim::{
+        ArchitectLab, ArchitectMode, MatchOutcome, ObserverState, PowerPolicy,
+    };
 
     /// The clause that keeps Darkness from being a second name for a match already won.
     /// Remove `active_observers > 0` from `facility_is_dark` and this fails.
@@ -239,13 +241,16 @@ mod darkness_tests {
     #[test]
     fn darkness_ends_a_match_only_when_it_is_the_objective() {
         let dark_run = |objective: RogueObjective| {
-            let mut sim = ArchitectLab::for_mode(ArchitectMode::QuickClimb).unwrap();
+            let mut sim = ArchitectLab::for_mode(ArchitectMode::FullAscent).unwrap();
             sim.objective = objective;
             sim.bot_architect = true;
-            // Dark from the start, so the hold completes on its own schedule rather than
-            // on whichever beat the bots' play happens to darken the floors: a deck dealt
-            // differently once let the Rogue purge before the hold completed, and the
-            // comparison went vacuous (2026-10-13, the T junction card).
+            // Dark from the start and for good, so the hold completes on its own schedule
+            // rather than on whichever beat the bots' play darkens the floors: decks dealt
+            // differently once let the Rogue purge before the hold, and once let the team
+            // restore a floor and climb a two-floor lab first, and the comparison went
+            // vacuous (2026-10-13 and 14, the T junction and fan cards). Power that
+            // never comes back, and a climb too tall to finish inside the hold.
+            sim.power_policy = PowerPolicy::OneWay;
             let levels = sim.world.config.levels;
             for level in 0..levels {
                 sim.cut_floor_power(level);
@@ -262,7 +267,7 @@ mod darkness_tests {
             (sim.outcome, sim.tick, sim.darkness.clone())
         };
 
-        let (_, purge_tick, purge_hold) = dark_run(RogueObjective::Purge);
+        let (purge_outcome, purge_tick, purge_hold) = dark_run(RogueObjective::Purge);
         let (dark_outcome, dark_tick, dark_hold) = dark_run(RogueObjective::Darkness);
 
         let completed = purge_hold
@@ -274,10 +279,14 @@ mod darkness_tests {
             "both runs are the same match up to the tick the hold completes"
         );
 
-        // Under Purge the hold completes and nothing happens: the match runs on.
-        assert!(
-            purge_tick > completed,
-            "a hold nobody selected must not end the match ({purge_tick} vs {completed})"
+        // Under Purge the hold completes and gives the Rogue nothing: the match runs on to
+        // it, and whatever ends it, it is not the Rogue's (the team may climb out on the
+        // very beat, as the lab's bots can).
+        assert!(purge_tick >= completed, "{purge_tick} vs {completed}");
+        assert_ne!(
+            purge_outcome,
+            MatchOutcome::RogueVictory,
+            "a hold nobody selected must not win the match"
         );
         // Under Darkness it ends there and then.
         assert_eq!(dark_outcome, MatchOutcome::RogueVictory);

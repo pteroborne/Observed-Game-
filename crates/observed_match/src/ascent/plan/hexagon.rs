@@ -119,7 +119,7 @@ pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, Openin
 
     let mut builds: BTreeMap<HexCoord, HexPlacement> = BTreeMap::new();
     // The ring road, and each team's corner on it.
-    let ring = ring_road(grid, &physical.facility.placements, centre, radius)
+    let ring = ring_road(grid, &physical.facility.placements, centre, radius, &taken)
         .ok_or(OpeningError::NoStart(TeamId(0)))?;
     for placement in &ring {
         builds.insert(placement.coord, *placement);
@@ -347,11 +347,18 @@ pub(super) fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, Openin
 /// is a T, open inward by the face beside the one it leads on by, going round one way, the
 /// same on every side, so the half turn that makes the floor fair keeps it; a corner is
 /// open both ways round and straight in. `None` where the edge leaves the lattice.
+///
+/// It goes round what the opening `kept`: a room reaching up from floor one into the
+/// next is built whole, and none of its cells may be rewritten (on a small lattice one
+/// stood on the ring, and the facility refused the whole opening). A ring cell beside one
+/// opens onto it only where the room opens onto the ring, so nothing mismatches; a ring
+/// cell left fewer than two doorways is left open ground.
 fn ring_road(
     grid: HexGridSize,
     placements: &BTreeMap<HexCoord, HexPlacement>,
     centre: HexCoord,
     radius: u16,
+    kept: &BTreeSet<HexCoord>,
 ) -> Option<Vec<HexPlacement>> {
     let on_ring = |cell: &HexCoord| {
         cell.level == centre.level && lateral_distance(*cell, centre) == u32::from(radius)
@@ -366,9 +373,9 @@ fn ring_road(
             i32::from(to.r) - i32::from(from.r),
         )
     };
-    cells
-        .iter()
-        .map(|&cell| {
+    let mut ring = Vec::new();
+    for &cell in cells.iter().filter(|cell| !kept.contains(cell)) {
+        let built = {
             let beside = |face: HexFace| grid.neighbor(cell, face);
             let along: Vec<HexFace> = HexFace::LATERAL
                 .into_iter()
@@ -397,11 +404,33 @@ fn ring_road(
                 [only] => *only,
                 _ => *inward.iter().find(|&&face| adjacent(face, ahead))?,
             };
+            // Onto what the opening kept, only where it opens back.
+            let open_toward = |face: HexFace| {
+                beside(face).is_none_or(|next| {
+                    !kept.contains(&next)
+                        || placements
+                            .get(&next)
+                            .is_some_and(|there| there.is_open(face.opposite()))
+                })
+            };
+            let kept_doors = HexFace::LATERAL.into_iter().filter(|&face| {
+                beside(face).is_some_and(|next| {
+                    kept.contains(&next)
+                        && placements
+                            .get(&next)
+                            .is_some_and(|there| there.is_open(face.opposite()))
+                })
+            });
             let doors = along
                 .iter()
-                .chain(std::iter::once(&door))
-                .fold(0u8, |doors, &face| doors | lateral_bit(face));
+                .copied()
+                .chain(std::iter::once(door))
+                .filter(|&face| open_toward(face))
+                .chain(kept_doors)
+                .fold(0u8, |doors, face| doors | lateral_bit(face));
             authored_hall(cell, doors)
-        })
-        .collect()
+        };
+        ring.extend(built);
+    }
+    Some(ring)
 }

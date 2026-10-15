@@ -63,7 +63,8 @@ use crate::protocol::WireIntent;
 /// Version 27: floor one's ring road, built at launch, and no planning phase on it
 /// (Ascent input 12).
 /// Version 28: every deck deals wide turns (Ascent input 13).
-pub const LAN_PROTOCOL_VERSION: u16 = 28;
+/// Version 29: every deck deals fans, and hands on floor one are tiles (Ascent input 14).
+pub const LAN_PROTOCOL_VERSION: u16 = 29;
 pub const DEFAULT_LAN_PORT: u16 = 47_624;
 pub const MAX_DATAGRAM: usize = 1_200;
 pub const INPUT_LEAD_TICKS: u64 = 3;

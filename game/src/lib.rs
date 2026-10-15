@@ -3,6 +3,7 @@ mod arch_check;
 mod bot;
 mod camera;
 mod content;
+mod crash_log;
 mod evidence;
 pub mod flow;
 pub mod full_wfc;
@@ -143,6 +144,7 @@ fn setup_camera(mut commands: Commands) {
 }
 
 pub fn run() {
+    crash_log::install();
     let mut app = App::new();
     // Opt-in GPU pass timing. Timestamp queries must be requested at device creation, so
     // unlike the rest of the evidence harness this cannot be switched on after the fact.

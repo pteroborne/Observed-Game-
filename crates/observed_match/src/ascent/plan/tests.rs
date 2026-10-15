@@ -159,17 +159,22 @@ fn bot_architects_lay_both_routes_to_the_stair() {
     panic!("routes open {open:?}, gaps {:?}", gaps(&game));
 }
 
-/// Not only the first hand: every card drawn while the route is unfinished is a tile, so a
-/// stair or a wonder, which floor one's open ground refuses, is never dealt into it.
+/// Not only the first hand: every card drawn while the whole team is on floor one is a
+/// tile, route open or not, so a stair or a wonder, which floor one's open ground refuses,
+/// is never dealt into it. Kept to tiles only while the route was unfinished, the
+/// 2026-10-14 playtest's hand was dealt both the moment it opened. The hexagon's ring
+/// opens routes early, so this plays well past them.
 #[test]
-fn a_team_laying_its_route_only_ever_holds_tiles() {
-    let mut game = opened();
+fn a_team_on_floor_one_only_ever_holds_tiles() {
+    let mut game = opened_hexagon(1);
     let mut driver = HexBotDriver::new();
     let mut checked = 0;
-    for _ in 0..OPENING_TICKS / 60 {
+    let mut open = 0;
+    for _ in 0..120 {
         play(&mut game, &mut driver, 60);
         for (&team, hand) in &game.ascent().session().hands {
-            if game.rules().lays_opening_route(team) {
+            if game.rules().all_on_opening_floor(team) {
+                open += usize::from(game.rules().opening_gap(team) == Some(0));
                 checked += 1;
                 assert!(
                     hand.deck
@@ -184,7 +189,11 @@ fn a_team_laying_its_route_only_ever_holds_tiles() {
             }
         }
     }
-    assert!(checked > 0, "no team was laying a route");
+    assert!(checked > 0, "no team was on floor one");
+    assert!(
+        open > 0,
+        "no team's route opened while it was still on floor one"
+    );
 }
 
 #[test]
@@ -576,10 +585,11 @@ fn opening_balance_on_production_seeds() {
 }
 
 /// A doorstep of the stair that no tile could finish a route through is not the way in.
-/// Beside the stair's foot, the hub's east doorstep met by two routes, from the south-east
-/// and the south-west, needs doorways on three faces in a row, its back to the stair: no
-/// card has that shape. Seed 6 left a bot one tile short at a doorstep like it for good
-/// until the doorstep stopped counting; that one needed a wide turn, which is a card now.
+/// Beside the stair's foot, the hub's east doorstep met by three routes, from the east,
+/// the south-east and the south-west, needs doorways on four faces in a row, its back to
+/// the stair: no card has that shape. Seed 6 left a bot one tile short at a doorstep like
+/// it for good until the doorstep stopped counting; that one needed a wide turn, and the
+/// next trap this test built, three doorways in a row, a fan: both are cards now.
 #[test]
 fn a_doorstep_no_tile_can_finish_is_not_the_way_in() {
     use observed_facility::hex_wfc::authored_hall;
@@ -608,6 +618,10 @@ fn a_doorstep_no_tile_can_finish_is_not_the_way_in() {
         (
             step(doorstep, HexFace::SouthWest),
             [HexFace::NorthEast, HexFace::SouthWest],
+        ),
+        (
+            step(doorstep, HexFace::East),
+            [HexFace::West, HexFace::East],
         ),
     ] {
         sim.rewrite(authored_hall(cell, door(&faces)).expect("a hall"));
@@ -749,4 +763,32 @@ fn a_ring_road_runs_round_the_hexagon_from_the_first_tick() {
     }
     assert!(!rules.in_opening(), "no one waits for a planning phase");
     assert!(game.ascent().opening().is_none());
+}
+
+/// On the LAN server's default lattice, rooms reaching from floor one into floor two can
+/// stand on the hexagon's edge: the ring goes round them rather than over them, and the
+/// opening opens, with no contradiction. Seeds 23, 24 and 27 laid the ring over one, the
+/// facility refused the whole opening, and a launch there could not start (2026-10-14).
+#[test]
+fn the_ring_goes_round_rooms_the_opening_keeps() {
+    let content = std::sync::Arc::new(crate::hex_wfc::HexMatchContent::from_runtime_catalog(
+        crate::hex_wfc::test_catalog().clone(),
+    ));
+    let config = HexMatchConfig::default();
+    for seed in [23, 24, 27] {
+        let physical = HexWfcMatch::new_with_pins(
+            seed,
+            config,
+            content.clone(),
+            super::opening_pins(config.wfc),
+        )
+        .expect("the lattice solves");
+        let seats = architect_seats(&physical, None);
+        let mut game = AscentMatch::with_opening(physical, seed, seats)
+            .unwrap_or_else(|error| panic!("seed {seed}: {error:?}"));
+        let mut driver = HexBotDriver::new();
+        play(&mut game, &mut driver, 60);
+        let contradictions: Vec<HexCoord> = game.rules().contradictions.iter().copied().collect();
+        assert!(contradictions.is_empty(), "seed {seed}: {contradictions:?}");
+    }
 }

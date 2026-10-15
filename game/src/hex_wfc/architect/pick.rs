@@ -155,6 +155,18 @@ pub(super) fn ray(at: Transform, metres_per_pixel: f32, window: Vec2, pixel: Vec
     Ray3d::new(origin, at.forward())
 }
 
+/// The zoom the board allows: from a few cells to well past the whole floor.
+pub(super) const ZOOM: (f32, f32) = (0.3, 3.0);
+
+/// `framing` moved by the player's `pan`, in plan metres, and scaled by their `zoom`.
+#[must_use]
+pub(super) fn adjusted(framing: Framing, pan: Vec2, zoom: f32) -> Framing {
+    Framing {
+        focus: framing.focus + Vec3::new(pan.x, 0.0, pan.y),
+        metres_per_pixel: framing.metres_per_pixel * zoom.clamp(ZOOM.0, ZOOM.1),
+    }
+}
+
 /// Where a ray meets a floor's deck, as a point in plan.
 #[must_use]
 pub(super) fn on_deck(ray: Ray3d, level: u8) -> Option<Vec2> {
@@ -248,6 +260,22 @@ pub(super) fn around(cells: &[HexCoord], by: u16, size: (u16, u16), level: u8) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The player's pan moves the board's focus across the floor, never up or down it, and
+    /// their zoom scales it, within the zoom the board allows.
+    #[test]
+    fn a_pan_and_a_zoom_move_the_framing() {
+        let framing = Framing {
+            focus: Vec3::new(10.0, 4.0, 20.0),
+            metres_per_pixel: 0.1,
+        };
+        let moved = adjusted(framing, Vec2::new(3.0, -2.0), 0.5);
+        assert_eq!(moved.focus, Vec3::new(13.0, 4.0, 18.0));
+        assert!((moved.metres_per_pixel - 0.05).abs() < 1e-6);
+        let far = adjusted(framing, Vec2::ZERO, 100.0);
+        assert!((far.metres_per_pixel - 0.1 * ZOOM.1).abs() < 1e-6);
+        assert_eq!(adjusted(framing, Vec2::ZERO, 1.0), framing);
+    }
 
     fn config() -> HexWfcConfig {
         HexWfcConfig::arc_default()

@@ -90,10 +90,13 @@ pub enum TileShape {
     /// of a turn apart, its other sides walled, could be filled by no card (seed 6's
     /// doorstep by the stair, 2026-10-13).
     WideBend,
+    /// Three doorways side by side: a fan. Asked for by the 2026-10-14 playtest; without
+    /// it a cell met by doorways on three faces in a row could be filled by no card.
+    Fan,
 }
 
 impl TileShape {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::DeadEnd,
         Self::Corridor,
         Self::Bend,
@@ -101,17 +104,19 @@ impl TileShape {
         Self::Hall,
         Self::Tee,
         Self::WideBend,
+        Self::Fan,
     ];
 
     /// The shapes the authored corpus builds as a flat hall. It has no one-door hall, so a
     /// first-person facility deals no dead end.
-    pub const AUTHORED: [Self; 6] = [
+    pub const AUTHORED: [Self; 7] = [
         Self::Corridor,
         Self::Bend,
         Self::Junction,
         Self::Hall,
         Self::Tee,
         Self::WideBend,
+        Self::Fan,
     ];
 
     #[must_use]
@@ -124,6 +129,7 @@ impl TileShape {
             Self::Hall => "hall / 4",
             Self::Tee => "tee / 3",
             Self::WideBend => "wide bend / 2",
+            Self::Fan => "fan / 3",
         }
     }
 
@@ -132,7 +138,7 @@ impl TileShape {
         match self {
             Self::DeadEnd | Self::Corridor => HexArchetype::Straight,
             Self::Bend | Self::WideBend => HexArchetype::Corner,
-            Self::Junction | Self::Hall | Self::Tee => HexArchetype::Junction,
+            Self::Junction | Self::Hall | Self::Tee | Self::Fan => HexArchetype::Junction,
         }
     }
 
@@ -146,6 +152,7 @@ impl TileShape {
             Self::Hall => 0b01_1011,
             Self::Tee => 0b00_1011,
             Self::WideBend => 0b00_0101,
+            Self::Fan => 0b00_0111,
         }
     }
 

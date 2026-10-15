@@ -231,6 +231,22 @@ impl ArchitectLab {
         ground
     }
 
+    /// Whether all of `team` that is free stands on an opening's floor: none of it has
+    /// climbed yet. A stair or a wonder card is for the floors above, and floor one refuses
+    /// both (the 2026-10-14 playtest dealt them once the route was open, and refused them).
+    #[must_use]
+    pub fn all_on_opening_floor(&self, team: TeamId) -> bool {
+        let Some(stair) = self.opening_stair else {
+            return false;
+        };
+        let mut active = self
+            .observers
+            .values()
+            .filter(|o| o.team == team && o.state == ObserverState::Active)
+            .peekable();
+        active.peek().is_some() && active.all(|o| o.cell.level == stair.level)
+    }
+
     /// Whether `team` still has an opening's route to lay: some of it stands on floor
     /// one, and none of it can walk to the stair yet.
     #[must_use]

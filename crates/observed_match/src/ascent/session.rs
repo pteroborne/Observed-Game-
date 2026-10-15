@@ -54,7 +54,9 @@ enum Scope {
 /// owed nothing in a match's first minute, and the bot Architect builds nearest its own
 /// bodies among plays as good.
 /// Version 13: a wide turn card (`TileShape::WideBend`) is dealt in every district.
-pub const ASCENT_INPUT_VERSION: u16 = 13;
+/// Version 14: a fan card (`TileShape::Fan`, three doorways side by side) is dealt in
+/// every district, and a team's hand is kept to tiles while all of it is on floor one.
+pub const ASCENT_INPUT_VERSION: u16 = 14;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;
@@ -653,10 +655,12 @@ impl AscentSession {
         }
     }
 
-    /// While a team still has an opening's route to lay, every card it holds is a tile. A
+    /// While all of a team stands on an opening's floor, every card it holds is a tile. A
     /// stair or a wonder cannot be built on floor one's open ground, since both are refused
     /// on open air, so the cards drawn after the opening's first hand sat dead in it (the
-    /// 2026-10-10 playtest). Drawn after every play, so a dead card is never seen.
+    /// 2026-10-10 playtest); and kept to tiles only while the route was unfinished, they
+    /// were dealt again the moment it opened, with the team still on floor one (the
+    /// 2026-10-14 playtest). Drawn after every play, so a dead card is never seen.
     fn keep_opening_hands_tiled(&mut self) {
         if self.sim.opening_stair.is_none() {
             return;
@@ -673,7 +677,7 @@ impl AscentSession {
             .map(|(&team, _)| team)
             .collect();
         for team in holding {
-            if self.sim.lays_opening_route(team)
+            if self.sim.all_on_opening_floor(team)
                 && let Some(hand) = self.hands.get_mut(&team)
             {
                 hand.deck.deal_tiles();

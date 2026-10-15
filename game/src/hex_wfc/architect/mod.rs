@@ -47,8 +47,13 @@ pub(crate) struct ArchitectDesk {
     /// The floor the board shows.
     pub floor: u8,
     /// Whether the board frames the whole floor rather than the team's ground on it and
-    /// the cells around it (Z, or the wheel: `board::frame`).
+    /// the cells around it (Z: `board::frame`).
     pub whole_floor: bool,
+    /// How far the player has moved the board from its own framing, in plan metres
+    /// (middle-drag), and how far zoomed: a scale on its metres per pixel, below 1 in
+    /// (the wheel, or + and -). Z sets both back.
+    pub pan: Vec2,
+    pub zoom: f32,
     /// Where a controller's cursor stands on the floor in view, in plan metres, while a
     /// controller is pointing rather than the mouse.
     pub pad_cursor: Option<Vec2>,
@@ -228,6 +233,7 @@ impl ArchitectDesk {
             self.aimed = None;
             self.hovered = None;
             self.pad_cursor = None;
+            self.pan = Vec2::ZERO;
         }
     }
 
@@ -254,6 +260,8 @@ impl ArchitectDesk {
             aimed: None,
             floor,
             whole_floor: false,
+            pan: Vec2::ZERO,
+            zoom: 1.0,
             pad_cursor: None,
             pad: false,
             eyes: None,
