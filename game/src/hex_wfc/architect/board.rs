@@ -31,10 +31,6 @@ pub(super) const BOARD_LAYER: usize = 3;
 const BEACON: Vec3 = Vec3::new(1.8, 20.0, 1.8);
 /// A Rogue sensor's eye: larger than an Observer's, so it reads from across a floor.
 const SENSOR_EYE: Vec3 = Vec3::splat(2.2);
-/// How fast the board glides to a new framing: the share of the gap closed per second.
-const GLIDE: f32 = 4.0;
-/// How many cells about the team's ground the board frames, to build ahead into.
-const AROUND: u16 = 4;
 /// Above the world and the survivor map.
 const BOARD_ORDER: isize = 2;
 /// The desk the board leaves room for, in pixels: the top bar, the side panel, the hand,
@@ -145,120 +141,6 @@ pub(super) fn setup(
         Transform::from_xyz(40.0, 90.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
         Name::new("Architect board key"),
     ));
-}
-
-/// Frame the team's ground on the floor in view, and ease the camera to it: over the map
-/// as the team explores, and up and down the climb as the floor changes.
-///
-/// The blueprints show the whole floor, and framed whole the team's corner of it is a
-/// speck. Like a board game's table, the board centres the action: what the team has
-/// walked, its Observers and this Architect's builds, with [`AROUND`] cells about them to
-/// build into. Z or the wheel frames the whole floor (`ArchitectDesk::whole_floor`), as
-/// does a floor the team has no ground on.
-pub(super) fn frame(
-    desk: Res<ArchitectDesk>,
-    runtime: Res<HexWfcRuntime>,
-    windows: Query<&Window>,
-    time: Res<Time>,
-    mut board: ResMut<Board>,
-    mut camera: Query<(&mut Transform, &mut Projection), With<BoardCamera>>,
-) {
-    let (Ok(window), Ok((mut transform, mut projection))) = (windows.single(), camera.single_mut())
-    else {
-        return;
-    };
-    let size = Vec2::new(window.width(), window.height());
-    let config = runtime.match_state.facility.config;
-    let margins = margins(desk.selected.is_some());
-    let known = runtime.ascent.as_ref().and_then(|ascent| {
-        let rules = ascent.rules();
-        let knowledge = desk.knowledge(rules)?;
-        let observers = rules
-            .observers
-            .values()
-            .filter(|observer| desk.shows(observer, knowledge))
-            .map(|observer| observer.cell);
-        let ground: Vec<HexCoord> = knowledge
-            .discovered_cells
-            .iter()
-            .chain(desk.built.keys())
-            .copied()
-            .chain(observers.clone())
-            // An opening's stair, so its route is laid in view of where it goes.
-            .chain(rules.opening_stair)
-            .filter(|cell| cell.level == desk.floor)
-            .collect();
-        // An opening's floor is its hexagon, framed whole: the team's ground on it is the
-        // ring, and the cells round that are rock.
-        if rules
-            .opening_hexagon
-            .is_some_and(|(centre, _)| centre.level == desk.floor)
-        {
-            let cells = knowledge
-                .cells
-                .keys()
-                .copied()
-                .filter(|&cell| cell.level == desk.floor && !rules.outside_opening(cell));
-            return pick::frame(cells, desk.floor, size, margins);
-        }
-        if desk.whole_floor || ground.is_empty() {
-            // An opening's floor is its hexagon; the rock round it is nothing to frame.
-            let cells = knowledge
-                .cells
-                .keys()
-                .copied()
-                .chain(observers)
-                .filter(|&cell| !rules.outside_opening(cell));
-            return pick::frame(
-                cells.filter(|cell| cell.level == desk.floor),
-                desk.floor,
-                size,
-                margins,
-            );
-        }
-        let corners = pick::around(&ground, AROUND, (config.cols, config.rows), desk.floor);
-        pick::frame(corners, desk.floor, size, margins)
-    });
-    // Nothing known on this floor yet: the whole of it.
-    let target = known.unwrap_or_else(|| {
-        let corners = [
-            (0, 0),
-            (config.cols - 1, 0),
-            (0, config.rows - 1),
-            (config.cols - 1, config.rows - 1),
-        ];
-        pick::frame(
-            corners.map(|(q, r)| HexCoord {
-                q,
-                r,
-                level: desk.floor,
-            }),
-            desk.floor,
-            size,
-            margins,
-        )
-        .expect("a lattice has corners")
-    });
-    let target = pick::adjusted(target, desk.pan, desk.zoom);
-    let (framing, margins) = match (board.framing, board.margins) {
-        (Some((from, was)), Some(margins_were)) if was == size => (
-            pick::ease(from, target, GLIDE, time.delta_secs()),
-            margins_were.toward(margins, GLIDE * time.delta_secs()),
-        ),
-        _ => (target, margins),
-    };
-    board.framing = Some((framing, size));
-    board.margins = Some(margins);
-    board.camera = pick::camera(framing, margins);
-    *transform = board
-        .camera
-        .with_translation(board.camera.translation + BOARD_ORIGIN);
-    *projection = Projection::Orthographic(OrthographicProjection {
-        scale: framing.metres_per_pixel,
-        near: 1.0,
-        far: 3_000.0,
-        ..OrthographicProjection::default_3d()
-    });
 }
 
 /// Redraw the floor's marks, when they have changed.

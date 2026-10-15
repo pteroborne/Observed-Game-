@@ -40,7 +40,14 @@ Green ring     can build here\n\
 Red ring       a contradiction\n\
 Red beacon     the next to collapse\n\
 Violet ring    the prison lobby\n\
-Chevron        a stair or ramp";
+Chevron        a stair or ramp\n\
+Lamp           a light; dark, no power\n\
+\n\
+BY THE BOARD (lower left)\n\
+Card stack     cards left to draw\n\
+Hourglass      the cooldown\n\
+Gold chip      a wonder claimed\n\
+Red chip       owed to the Rogue";
 
 fn text(said: &str, size: f32, role: Role) -> impl Bundle {
     (
@@ -152,10 +159,12 @@ mod tests {
     fn the_legend_is_ascii_and_names_every_mark_once() {
         assert!(LEGEND.is_ascii());
         let lines: Vec<&str> = LEGEND.lines().collect();
-        let names: std::collections::BTreeSet<&str> = lines
+        let marks: Vec<&str> = lines
             .iter()
+            .filter(|line| line.contains("  "))
             .map(|line| line.split("  ").next().unwrap_or(""))
             .collect();
-        assert_eq!(names.len(), lines.len(), "a mark named twice");
+        let names: std::collections::BTreeSet<&str> = marks.iter().copied().collect();
+        assert_eq!(names.len(), marks.len(), "a mark named twice");
     }
 }

@@ -22,17 +22,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
-use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use observed_content::ArchitectureRegister;
 use observed_facility::hex_wfc::HexPlacement;
-use observed_hex::{HexCoord, TILE_LEVEL_HEIGHT, hex_origin};
-use observed_match::hex_wfc::{HexPiecePart, HexStructurePiece, project_hypothetical_cell};
-use observed_style::architect::{CUT_SURFACE_MULTIPLIER, Role, hazed, plan, room_floor, surface};
-use observed_style::iso::{HullRegion, detent_bearing, hull_region};
-use observed_traversal::{ColliderShape, ConvexRenderMesh};
+use observed_hex::HexCoord;
+use observed_match::hex_wfc::{HexStructurePiece, project_hypothetical_cell};
+use observed_style::architect::{Role, hazed, plan, room_floor, surface};
+use observed_style::iso::detent_bearing;
 
 use super::ArchitectDesk;
 use super::board::BOARD_LAYER;
@@ -44,10 +41,6 @@ use crate::hex_wfc::sim::HexWfcRuntime;
 /// How many floors below the one in view are drawn, as context: none, as the board lies
 /// on its table.
 const CONTEXT_FLOORS: u8 = 0;
-/// Walls are capped this high above their floor, and the near ones lower still, so a
-/// room is open to the camera and its doorways still read.
-const WALL_CAP: f32 = 2.6;
-const NEAR_WALL_CAP: f32 = 1.5;
 /// A plan's walls, as a share of a painted tile's: drawn, so its rooms and halls keep their
 /// shape, but low, so the plan stays quieter than the territory the team has walked.
 const PLAN_WALLS: f32 = 0.3;
@@ -68,14 +61,22 @@ impl Tone {
     /// concrete dimmed where only remembered (dimmed rather than hazed, so its district's
     /// hue survives), the plan's blue where never walked, and a flat unlit silhouette in
     /// the context colour a floor or two below.
-    fn material(self, register: ArchitectureRegister, floor: bool, room: bool) -> StandardMaterial {
+    fn material(
+        self,
+        register: ArchitectureRegister,
+        floor: bool,
+        room: bool,
+        pattern: Option<Handle<Image>>,
+    ) -> StandardMaterial {
         let concrete = if floor && room {
             room_floor(register)
         } else {
             surface(register, floor)
         };
+        // A floor walked or remembered carries the floor's pattern; a plan stays plain.
         let lit = |base: Color, gain: f32| StandardMaterial {
             base_color: Color::LinearRgba(base.to_linear() * gain),
+            base_color_texture: pattern.clone().filter(|_| floor),
             perceptual_roughness: 0.9,
             ..default()
         };
@@ -108,6 +109,8 @@ pub(super) struct Building {
     materials: HashMap<(ArchitectureRegister, bool, bool, Tone), Handle<StandardMaterial>>,
     /// The live geometry's pieces by the cell that owns them, for one generation.
     index: Option<(u32, HashMap<HexCoord, Vec<usize>>)>,
+    /// The floors' pattern (`cutaway::floor_pattern`), made once.
+    pattern: Option<Handle<Image>>,
 }
 
 pub(super) fn draw(
@@ -117,6 +120,7 @@ pub(super) fn draw(
     mut building: ResMut<Building>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let Some(ascent) = runtime.ascent.as_ref() else {
         return;
@@ -125,6 +129,10 @@ pub(super) fn draw(
     let Some(knowledge) = desk.knowledge(rules) else {
         return;
     };
+    let pattern = building
+        .pattern
+        .get_or_insert_with(|| images.add(super::cutaway::floor_pattern()))
+        .clone();
     let physical = &runtime.match_state;
     let generation = physical.geometry.generation;
     if building
@@ -290,7 +298,9 @@ pub(super) fn draw(
             let material = building
                 .materials
                 .entry((register, floor, room, tone))
-                .or_insert_with(|| materials.add(tone.material(register, floor, room)))
+                .or_insert_with(|| {
+                    materials.add(tone.material(register, floor, room, Some(pattern.clone())))
+                })
                 .clone();
             let mesh = meshes.add(mesh);
             let child = commands
@@ -437,8 +447,12 @@ pub(super) fn preview_by(
 
 /// A tile's floors (`floor`) or walls in `register`'s concrete, lit, as a room in view.
 #[must_use]
-pub(super) fn tile_material(register: ArchitectureRegister, floor: bool) -> StandardMaterial {
-    Tone::Seen.material(register, floor, false)
+pub(super) fn tile_material(
+    register: ArchitectureRegister,
+    floor: bool,
+    pattern: Handle<Image>,
+) -> StandardMaterial {
+    Tone::Seen.material(register, floor, false, Some(pattern))
 }
 
 /// The bearing the board is looked at from, which decides which walls are cut away.
@@ -463,134 +477,9 @@ pub(super) fn clear(
     }
 }
 
-/// One mesh of the floor hulls (`floor`) or of everything standing on them, cut away for
-/// a camera on `bearing`: ceilings dropped, near walls dropped, the rest capped low, the
-/// cut tops of walls dark.
-pub(super) fn cutaway_mesh(
-    pieces: &[HexStructurePiece],
-    floor: bool,
-    bearing: Vec2,
-) -> Option<Mesh> {
-    capped_mesh(pieces, floor, bearing, 1.0)
-}
-
-/// [`cutaway_mesh`], its walls capped `height` (0 to 1) of the usual height: a plan's
-/// walls are linework, low enough that its floors read as one quiet field.
-fn capped_mesh(
-    pieces: &[HexStructurePiece],
-    floor: bool,
-    bearing: Vec2,
-    height: f32,
-) -> Option<Mesh> {
-    let mut positions: Vec<[f32; 3]> = Vec::new();
-    let mut normals: Vec<[f32; 3]> = Vec::new();
-    let mut colors: Vec<[f32; 4]> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
-    for piece in pieces {
-        if !piece.part.drawn() || matches!(piece.part, HexPiecePart::Glazing) {
-            continue;
-        }
-        let world = world_points(piece);
-        if world.is_empty() {
-            continue;
-        }
-        let centroid = world.iter().copied().sum::<Vec3>() / world.len() as f32;
-        let Some(cell) = pick::cell_at_level(centroid, piece.source_cell.level) else {
-            continue;
-        };
-        let origin = Vec3::from_array(hex_origin(cell));
-        let base = f32::from(cell.level) * TILE_LEVEL_HEIGHT;
-        let min_y = world.iter().map(|p| p.y).fold(f32::INFINITY, f32::min) - base;
-        let max_y = world.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max) - base;
-        let local = centroid - origin;
-        // Raised wonder slabs are walking routes. Keep their real elevations in
-        // cards and ghosts while removing overhead roof and canopy masses.
-        let jade_route = piece
-            .tile
-            .as_ref()
-            .is_some_and(|key| key.archetype == "jade_nave")
-            && max_y > 0.51
-            && max_y <= 3.9;
-        let promenade_route = piece
-            .tile
-            .as_ref()
-            .is_some_and(|key| key.archetype == "last_promenade")
-            && max_y > 0.51
-            && max_y <= 2.51;
-        let region = if jade_route || promenade_route {
-            HullRegion::Interior
-        } else {
-            hull_region(min_y, max_y, local)
-        };
-        let is_floor = matches!(region, HullRegion::Floor);
-        if is_floor != floor || matches!(region, HullRegion::Ceiling) {
-            continue;
-        }
-        let near = Vec2::new(local.x, local.z).dot(bearing) > 0.0;
-        if matches!(region, HullRegion::Perimeter) && near {
-            continue;
-        }
-        let cap = base + height * if near { NEAR_WALL_CAP } else { WALL_CAP };
-        let capped: Vec<Vec3> = world
-            .iter()
-            .map(|p| {
-                if is_floor || jade_route || promenade_route {
-                    *p
-                } else {
-                    Vec3::new(p.x, p.y.min(cap), p.z)
-                }
-            })
-            .collect();
-        let Some(render) = ConvexRenderMesh::from_convex_hull(&capped) else {
-            continue;
-        };
-        let first = u32::try_from(positions.len()).unwrap_or(u32::MAX);
-        for (position, normal) in render.positions.iter().zip(&render.normals) {
-            positions.push(*position);
-            normals.push(*normal);
-            colors.push(if !is_floor && normal[1] > 0.5 {
-                CUT_SURFACE_MULTIPLIER
-            } else {
-                [1.0; 4]
-            });
-        }
-        indices.extend(render.indices.iter().map(|i| i + first));
-    }
-    if indices.is_empty() {
-        return None;
-    }
-    Some(
-        Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(indices)),
-    )
-}
-
-/// A piece's hull corners in world space.
-fn world_points(piece: &HexStructurePiece) -> Vec<Vec3> {
-    let rotation = Quat::from_array(piece.rotation);
-    let local: Vec<Vec3> = match &piece.shape {
-        ColliderShape::ConvexHull { points } => points.clone(),
-        ColliderShape::Cuboid { half } => (0..8u8)
-            .map(|i| {
-                Vec3::new(
-                    if i & 1 == 0 { -half.x } else { half.x },
-                    if i & 2 == 0 { -half.y } else { half.y },
-                    if i & 4 == 0 { -half.z } else { half.z },
-                )
-            })
-            .collect(),
-    };
-    local
-        .into_iter()
-        .map(|p| piece.center + rotation * p)
-        .collect()
-}
+#[cfg(test)]
+use super::cutaway::world_points;
+pub(super) use super::cutaway::{capped_mesh, cutaway_mesh};
 
 #[cfg(test)]
 mod tests;

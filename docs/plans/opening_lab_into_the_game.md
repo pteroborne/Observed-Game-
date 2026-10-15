@@ -491,3 +491,26 @@ etc. In particular, let's think of ways to make the board itself look fun"
   Guardian hovers and turns; a wonder's prize turns slowly on its base; a sealed lair's
   bar breathes; the goal's flag flutters. Slow and out of step, so nothing reads as an
   event.
+
+### Closer, in more detail, and things on the table (2026-10-15)
+
+Will: "would it be better with a default close zoom and higher detail on the tiles?
+Perhaps some diegetic elements as well?"
+
+- **Close by default** (`architect::framing`): the board frames the team's work, its
+  bodies, what it and its Architect have built and the stair it is building to, with two
+  cells round them; on an opening's floor no longer the whole ring the team has walked.
+  Z frames the whole board ([close](../evidence/desk_2026_10_15b/close-zoom.png)).
+- **Floors in detail** (`architect::cutaway`): a walked or remembered floor carries a
+  flagstone pattern, laid in world space so it runs on from tile to tile, in its
+  district's colour; a plan stays plain. The cards' miniatures carry it too.
+- **Lamps** (`architect::lamps`): every practical the floor's tiles were authored with is
+  lit on the board, a bulb under the cut walls and a pool of its district's light on the
+  floor; a floor without power is dark, so the board shows power as the building does
+  ([detail](../evidence/desk_2026_10_15b/tile-detail.png)).
+- **The tray** (`architect::tray`): the Architect's corner of the table, in the side
+  panel under the climb: the deck as tall as the cards left to draw, the discards thrown
+  down beside it, an hourglass whose sand is the cooldown and which turns over as each
+  starts, gold chips for claimed wonders inlaid by what they give, red chips for the
+  Rogue's debt ([the tray](../evidence/desk_2026_10_15b/tray.png)). The legend names
+  them.

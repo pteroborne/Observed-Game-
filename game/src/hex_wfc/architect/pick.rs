@@ -261,24 +261,6 @@ pub(super) fn face_angle(face: HexFace) -> f32 {
     z.atan2(x)
 }
 
-/// The corners of `cells`' bounds on `level`, opened by `by` cells each way and kept to a
-/// lattice `size` (columns, rows) across: what a board frames to show some ground and the
-/// cells about it.
-#[must_use]
-pub(super) fn around(cells: &[HexCoord], by: u16, size: (u16, u16), level: u8) -> [HexCoord; 4] {
-    let low = |axis: fn(&HexCoord) -> u16| cells.iter().map(axis).min().unwrap_or(0);
-    let high = |axis: fn(&HexCoord) -> u16| cells.iter().map(axis).max().unwrap_or(0);
-    let q = (
-        low(|c| c.q).saturating_sub(by),
-        (high(|c| c.q) + by).min(size.0.saturating_sub(1)),
-    );
-    let r = (
-        low(|c| c.r).saturating_sub(by),
-        (high(|c| c.r) + by).min(size.1.saturating_sub(1)),
-    );
-    [(q.0, r.0), (q.1, r.0), (q.0, r.1), (q.1, r.1)].map(|(q, r)| HexCoord { q, r, level })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -414,15 +396,5 @@ mod tests {
             let turn = (a - b).rem_euclid(std::f32::consts::TAU);
             assert!((turn - std::f32::consts::PI).abs() < 1e-4, "{face:?}");
         }
-    }
-
-    /// The team's ground framed with cells about it, and never past the lattice's edge.
-    #[test]
-    fn around_opens_the_bounds_and_keeps_to_the_lattice() {
-        let at = |q, r| HexCoord { q, r, level: 2 };
-        let corners = around(&[at(1, 3), at(5, 4)], 4, (12, 9), 2);
-        assert_eq!(corners, [at(0, 0), at(9, 0), at(0, 8), at(9, 8)]);
-        let one = around(&[at(6, 4)], 2, (12, 9), 2);
-        assert_eq!(one, [at(4, 2), at(8, 2), at(4, 6), at(8, 6)]);
     }
 }

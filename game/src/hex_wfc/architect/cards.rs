@@ -64,6 +64,8 @@ pub(super) struct CardArt {
     pub images: [Handle<Image>; HAND],
     pub(super) shown: [Option<(Card, u8, bool)>; HAND],
     pub(super) spins: [Option<(f32, i8)>; HAND],
+    /// The floors' pattern, as the board's floors carry it (`cutaway::floor_pattern`).
+    pub(super) pattern: Handle<Image>,
 }
 
 pub(super) fn setup(
@@ -74,6 +76,7 @@ pub(super) fn setup(
     if art.is_some() {
         return;
     }
+    let pattern = images.add(super::cutaway::floor_pattern());
     let images = std::array::from_fn(|slot| {
         let image = images.add(Image::new_target_texture(
             IMAGE.x,
@@ -115,6 +118,7 @@ pub(super) fn setup(
         images,
         shown: [None; HAND],
         spins: [None; HAND],
+        pattern,
     });
 }
 
@@ -262,7 +266,11 @@ pub(super) fn sync(
                 for floor in [true, false] {
                     if let Some(mesh) = building::cutaway_mesh(&pieces, floor, building::bearing())
                     {
-                        let material = materials.add(building::tile_material(register, floor));
+                        let material = materials.add(building::tile_material(
+                            register,
+                            floor,
+                            art.pattern.clone(),
+                        ));
                         spawn(mesh, material, moved);
                     }
                 }

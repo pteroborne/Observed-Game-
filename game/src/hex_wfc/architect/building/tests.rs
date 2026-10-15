@@ -1,4 +1,5 @@
 use super::*;
+use observed_hex::TILE_LEVEL_HEIGHT;
 use observed_match::ascent::sim::{CardKind, District};
 #[test]
 fn wonder_thumbnails_find_the_whole_room_even_when_facing_off_the_first_edge() {

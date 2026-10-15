@@ -82,6 +82,7 @@ mod tests {
             images: std::array::from_fn(|_| Handle::default()),
             shown: [None; HAND],
             spins,
+            pattern: Handle::default(),
         });
         world.insert_resource(Time::<()>::default());
         let pivot = Vec3::new(-20_000.0, 0.0, 0.0);

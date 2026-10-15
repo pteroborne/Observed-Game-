@@ -584,6 +584,13 @@ impl Deck {
         }
     }
 
+    /// How many cards are left to draw, and how many have been played or discarded: the
+    /// two piles beside the hand, as the desk shows them.
+    #[must_use]
+    pub fn piles(&self) -> (usize, usize) {
+        (self.draw.len(), self.discard.len())
+    }
+
     /// Whether the hand holds a tile of `district`.
     #[must_use]
     pub fn has_tile_for(&self, district: District) -> bool {

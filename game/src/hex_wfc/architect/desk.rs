@@ -351,13 +351,20 @@ fn side_panel(root: &mut ChildSpawnerCommands) {
                 ..default()
             },
         ));
+        // The Architect's corner of the table: the deck, the hourglass, the chips (`tray`).
+        panel.spawn((
+            super::tray::TraySpace,
+            Node {
+                width: percent(100),
+                height: px(118),
+                margin: UiRect::top(Val::Auto),
+                ..default()
+            },
+        ));
         // The key and the controls are a card over the board, on H (`chrome`): seventeen
         // lines of legend here crowded everything above them.
         panel
-            .spawn(Node {
-                margin: UiRect::top(Val::Auto),
-                ..default()
-            })
+            .spawn(Node::default())
             .with_children(|foot| button_sized(foot, DeskButton::Help, true, 12.0));
     });
 }

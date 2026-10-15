@@ -47,7 +47,7 @@ pub(crate) struct ArchitectDesk {
     /// The floor the board shows.
     pub floor: u8,
     /// Whether the board frames the whole floor rather than the team's ground on it and
-    /// the cells around it (Z: `board::frame`).
+    /// the cells around it (Z: `framing::frame`).
     pub whole_floor: bool,
     /// How far the player has moved the board from its own framing, in plan metres
     /// (middle-drag), and how far zoomed: a scale on its metres per pixel, below 1 in
@@ -281,13 +281,16 @@ pub(super) mod capture;
 mod card_spin;
 mod cards;
 mod chrome;
+mod cutaway;
 mod desk;
 mod eyes;
 mod feedback;
 mod fit;
+mod framing;
 mod hand;
 mod idle;
 mod input;
+mod lamps;
 mod overlay;
 mod pad;
 mod paths;
@@ -297,6 +300,7 @@ mod requests;
 mod stack;
 mod table;
 mod tokens;
+mod tray;
 mod words;
 
 /// The desk's systems, in order: build, read the player, frame, draw.
@@ -305,6 +309,7 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         (
             board::setup,
             stack::setup,
+            tray::setup,
             cards::setup,
             feedback::setup,
             init_building,
@@ -316,10 +321,10 @@ pub(super) fn systems() -> impl IntoScheduleConfigs<bevy::ecs::system::ScheduleS
         // After the desk's own hands, which it silences while looking.
         eyes::input,
         eyes::sync,
-        board::frame,
-        stack::frame,
+        framing::frame,
+        (stack::frame, tray::frame, tray::sync),
         building::clear,
-        (table::lay, building::draw),
+        (table::lay, building::draw, lamps::draw),
         (board::draw_marks, paths::draw),
         overlay::draw,
         feedback::build_in,
@@ -356,6 +361,8 @@ pub(super) fn cleanup(mut commands: Commands) {
     commands.remove_resource::<paths::Paths>();
     commands.remove_resource::<hand::Glyphs>();
     commands.remove_resource::<table::Table>();
+    commands.remove_resource::<lamps::Lamps>();
+    commands.remove_resource::<tray::Tray>();
     commands.remove_resource::<fit::HandFit>();
 }
 
@@ -429,6 +436,7 @@ fn init_building(
     paths: Option<Res<paths::Paths>>,
     glyphs: Option<Res<hand::Glyphs>>,
     table: Option<Res<table::Table>>,
+    lamps: Option<Res<lamps::Lamps>>,
     fit: Option<Res<fit::HandFit>>,
 ) {
     if building.is_none() {
@@ -442,6 +450,9 @@ fn init_building(
     }
     if table.is_none() {
         commands.init_resource::<table::Table>();
+    }
+    if lamps.is_none() {
+        commands.init_resource::<lamps::Lamps>();
     }
     if fit.is_none() {
         commands.init_resource::<fit::HandFit>();
