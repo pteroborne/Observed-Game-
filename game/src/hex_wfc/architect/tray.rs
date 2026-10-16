@@ -266,11 +266,11 @@ pub(super) fn frame(
         return;
     }
     let corner = (placed.translation - size * 0.5).max(Vec2::ZERO);
-    camera.viewport = Some(Viewport {
-        physical_position: corner.as_uvec2(),
-        physical_size: size.as_uvec2(),
-        ..default()
-    });
+    let Some(viewport) = super::pick::viewport_within(corner, size, camera.physical_target_size())
+    else {
+        return;
+    };
+    camera.viewport = Some(viewport);
     *projection = Projection::Orthographic(OrthographicProjection {
         scale: ACROSS / size.x,
         near: 0.1,

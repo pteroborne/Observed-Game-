@@ -208,6 +208,31 @@ pub(super) fn ease(from: Framing, to: Framing, rate: f32, seconds: f32) -> Frami
     }
 }
 
+/// A camera's viewport over a panel's space, `corner` and `size` in physical pixels, kept
+/// inside the window it renders to (`target`): one reaching past the window's edge is a
+/// GPU validation error, and Bevy quits on any (`crash_log::render_error`). A panel can
+/// overrun the window for a frame as the window is resized, minimised or moved to a screen
+/// of another scale. `None` when nothing of it is on the window.
+#[must_use]
+pub(super) fn viewport_within(
+    corner: Vec2,
+    size: Vec2,
+    target: Option<UVec2>,
+) -> Option<bevy::camera::Viewport> {
+    let mut viewport = bevy::camera::Viewport {
+        physical_position: corner.as_uvec2(),
+        physical_size: size.as_uvec2(),
+        ..default()
+    };
+    if let Some(target) = target {
+        if viewport.physical_position.x >= target.x || viewport.physical_position.y >= target.y {
+            return None;
+        }
+        viewport.clamp_to_size(target);
+    }
+    (viewport.physical_size.min_element() > 0).then_some(viewport)
+}
+
 /// The cell whose hexagon contains a plan point, on `level`, if it is on the lattice.
 #[must_use]
 pub(super) fn cell_at(config: HexWfcConfig, point: Vec2, level: u8) -> Option<HexCoord> {
@@ -399,5 +424,27 @@ mod tests {
             let turn = (a - b).rem_euclid(std::f32::consts::TAU);
             assert!((turn - std::f32::consts::PI).abs() < 1e-4, "{face:?}");
         }
+    }
+
+    /// A panel's camera never draws past the window: a viewport reaching over its edge is
+    /// cut back to it, and one wholly off it is not drawn.
+    #[test]
+    fn a_viewport_stays_on_its_window() {
+        let window = Some(UVec2::new(1280, 800));
+        let inside = viewport_within(Vec2::new(10.0, 600.0), Vec2::new(200.0, 118.0), window)
+            .expect("on the window");
+        assert_eq!(inside.physical_size, UVec2::new(200, 118));
+        let over = viewport_within(Vec2::new(10.0, 740.0), Vec2::new(200.0, 118.0), window)
+            .expect("partly on the window");
+        assert_eq!(over.physical_position.y + over.physical_size.y, 800);
+        assert!(viewport_within(Vec2::new(10.0, 820.0), Vec2::new(200.0, 118.0), window).is_none());
+        assert!(
+            viewport_within(
+                Vec2::new(10.0, 10.0),
+                Vec2::new(200.0, 118.0),
+                Some(UVec2::ZERO)
+            )
+            .is_none()
+        );
     }
 }

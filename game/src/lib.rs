@@ -160,6 +160,11 @@ pub fn run() {
                 .into_owned(),
             ..default()
         })
+        // Every session's log kept on disk, for a crash nobody saw the console of.
+        .set(bevy::log::LogPlugin {
+            custom_layer: crash_log::session_log,
+            ..default()
+        })
         .set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Observed 2".to_string(),
@@ -185,6 +190,10 @@ pub fn run() {
 
     app.insert_resource(ClearColor(Color::srgb(0.02, 0.03, 0.05)))
         .add_plugins(plugins)
+        // A GPU error quits as Bevy's would, and leaves a report.
+        .insert_resource(bevy::render::error_handler::RenderErrorHandler(
+            crash_log::render_error,
+        ))
         .add_plugins(ObservedGamePlugin);
     if gpu_profiling {
         app.add_plugins(RenderDiagnosticsPlugin);
