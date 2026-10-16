@@ -79,6 +79,7 @@ impl ArchitectMode {
                 max_rooms: 3,
                 retry_budget: 100,
                 min_room_distance: 1,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
             Self::QuickClimb => HexWfcConfig {
                 cols: 8,
@@ -88,6 +89,7 @@ impl ArchitectMode {
                 max_rooms: 5,
                 retry_budget: 100,
                 min_room_distance: 1,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
             Self::FullAscent => HexWfcConfig {
                 cols: 10,
@@ -97,6 +99,7 @@ impl ArchitectMode {
                 max_rooms: 7,
                 retry_budget: 100,
                 min_room_distance: 2,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
             // Deep Stack exists to make vertical rules observable. A fall can only
             // land on lower surviving structure if there IS lower structure, and a
@@ -110,6 +113,7 @@ impl ArchitectMode {
                 max_rooms: 7,
                 retry_budget: 200,
                 min_room_distance: 1,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
         }
     }

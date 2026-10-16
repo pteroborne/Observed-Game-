@@ -566,7 +566,8 @@ impl Deck {
         false
     }
 
-    /// Make every card in hand a tile, from the draw pile: an opening's first hand, which
+    /// Make every card in hand a tile, from the draw pile or else the discards: an opening's
+    /// hand, which
     /// has a route to lay and nothing else to do (`ascent::plan`). Each card given up goes
     /// back where its tile came from, so the deck keeps every card.
     pub(crate) fn deal_tiles(&mut self) {
@@ -574,12 +575,14 @@ impl Deck {
             if matches!(self.hand[slot].kind, CardKind::Tile(_)) {
                 continue;
             }
-            if let Some(index) = self
-                .draw
-                .iter()
-                .rposition(|card| matches!(card.kind, CardKind::Tile(_)))
-            {
+            // The draw pile first, and the discards when it holds no tile: a team that has
+            // laid or thrown away every tile left to draw is still dealt tiles on floor one
+            // (seed 1 on the hexagon facility was dealt a station, 2026-10-15).
+            let tile = |card: &Card| matches!(card.kind, CardKind::Tile(_));
+            if let Some(index) = self.draw.iter().rposition(tile) {
                 std::mem::swap(&mut self.hand[slot], &mut self.draw[index]);
+            } else if let Some(index) = self.discard.iter().rposition(tile) {
+                std::mem::swap(&mut self.hand[slot], &mut self.discard[index]);
             }
         }
     }

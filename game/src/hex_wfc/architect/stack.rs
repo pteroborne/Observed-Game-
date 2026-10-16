@@ -403,15 +403,35 @@ fn plate_bounds(config: HexWfcConfig) -> (Vec2, Vec2) {
     (min, max)
 }
 
-/// The four corners of a floor's lattice: axial coordinates make it a parallelogram.
-fn plate_corners(config: HexWfcConfig) -> [Vec2; 4] {
+/// The corners of a floor's outline, round it: a parallelogram's four, axial coordinates
+/// making it one, or a hexagon's six.
+fn plate_corners(config: HexWfcConfig) -> Vec<Vec2> {
     let at = |q: u16, r: u16| {
         let origin = hex_origin(HexCoord { q, r, level: 0 });
         Vec2::new(origin[0], origin[2])
     };
-    let (q, r) = (config.cols - 1, config.rows - 1);
     let pad = CELL_RADIUS;
-    [
+    if let Some((centre, radius)) = config.grid().hexagon_centre(0) {
+        let middle = at(centre.q, centre.r);
+        let (q, r, n) = (centre.q, centre.r, radius);
+        // The six corner cells, round the hexagon.
+        return [
+            (q + n, r),
+            (q, r + n),
+            (q - n, r + n),
+            (q - n, r),
+            (q, r - n),
+            (q + n, r - n),
+        ]
+        .into_iter()
+        .map(|(q, r)| {
+            let corner = at(q, r);
+            corner + (corner - middle).normalize_or_zero() * pad
+        })
+        .collect();
+    }
+    let (q, r) = (config.cols - 1, config.rows - 1);
+    vec![
         at(0, 0) + Vec2::new(-pad, -pad),
         at(q, 0) + Vec2::new(pad, -pad),
         at(q, r) + Vec2::new(pad, pad),
@@ -423,8 +443,13 @@ fn plate_corners(config: HexWfcConfig) -> [Vec2; 4] {
 fn plate_mesh(config: HexWfcConfig) -> Mesh {
     let corners = plate_corners(config);
     let positions: Vec<[f32; 3]> = corners.iter().map(|c| [c.x, -0.5, c.y]).collect();
-    let normals = vec![[0.0, 1.0, 0.0]; 4];
-    let uvs = vec![[0.0, 0.0]; 4];
+    let normals = vec![[0.0, 1.0, 0.0]; corners.len()];
+    let uvs = vec![[0.0, 0.0]; corners.len()];
+    // A fan from the first corner.
+    let last = u32::try_from(corners.len()).unwrap_or(0);
+    let indices: Vec<u32> = (1..last.saturating_sub(1))
+        .flat_map(|i| [0, i + 1, i])
+        .collect();
     Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),
@@ -432,7 +457,7 @@ fn plate_mesh(config: HexWfcConfig) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-    .with_inserted_indices(Indices::U32(vec![0, 2, 1, 0, 3, 2]))
+    .with_inserted_indices(Indices::U32(indices))
 }
 
 #[cfg(test)]

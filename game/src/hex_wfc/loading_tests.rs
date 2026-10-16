@@ -30,6 +30,7 @@ fn request(sequence: &mut HexLaunchRequestSequence) -> HexLaunchRequest {
                     max_rooms: 2,
                     retry_budget: 1,
                     min_room_distance: 1,
+                    shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
                 },
             },
             seed_policy: HexSeedPolicy::Nearby,

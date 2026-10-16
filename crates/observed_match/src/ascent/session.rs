@@ -56,7 +56,10 @@ enum Scope {
 /// Version 13: a wide turn card (`TileShape::WideBend`) is dealt in every district.
 /// Version 14: a fan card (`TileShape::Fan`, three doorways side by side) is dealt in
 /// every district, and a team's hand is kept to tiles while all of it is on floor one.
-pub const ASCENT_INPUT_VERSION: u16 = 14;
+/// Version 15: every floor is a hexagon (`plan::facility`), its summit in the middle of
+/// the top floor, and floor one's hands take tiles from the discards when none is left to
+/// draw.
+pub const ASCENT_INPUT_VERSION: u16 = 15;
 pub const REQUEST_LIFETIME_TICKS: u64 = 900;
 /// How many ticks apart bot Architects of consecutive teams decide within a beat.
 const BOT_STAGGER_TICKS: u64 = 13;
@@ -405,10 +408,15 @@ impl AscentSession {
         // An opening's wonders, claimed by the Observers standing in them, and its lairs,
         // opened by the tiles built into them (`sim::wonders`).
         for (team, kind) in self.sim.claim_wonders() {
+            let on_floor_one = self.sim.all_on_opening_floor(team);
             if kind == crate::ascent::plan::WonderKind::Station
                 && let Some(hand) = self.hands.get_mut(&team)
             {
                 hand.deck.grow_hand();
+                // The card the station deals is a tile too, while the team is on floor one.
+                if on_floor_one {
+                    hand.deck.deal_tiles();
+                }
             }
         }
         self.sim.open_lairs();

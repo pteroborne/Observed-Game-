@@ -39,6 +39,7 @@ pub(crate) fn gate_config() -> HexWfcConfig {
         max_rooms: 8,
         retry_budget: 100,
         min_room_distance: 2,
+        shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
     }
 }
 

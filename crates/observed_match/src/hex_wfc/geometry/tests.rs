@@ -77,6 +77,7 @@ fn showcase() -> HexWfcWorld {
             max_rooms: 8,
             retry_budget: 100,
             min_room_distance: 2,
+            shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
         },
     )
     .expect("showcase world")
@@ -532,6 +533,7 @@ fn oversized_grid_reports_collider_id_capacity_before_projection() {
         max_rooms: 2,
         retry_budget: 1,
         min_room_distance: 1,
+        shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
     };
     let world = HexWfcWorld {
         seed: 1,
@@ -1095,6 +1097,7 @@ fn multi_cell_world(role: RoomRole, anchor: HexCoord) -> HexWfcWorld {
             max_rooms: 2,
             retry_budget: 1,
             min_room_distance: 1,
+            shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
         },
         placements,
         blueprints: vec![StampedBlueprint {

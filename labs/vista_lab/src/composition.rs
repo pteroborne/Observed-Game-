@@ -25,6 +25,7 @@ pub const CONFIG: HexWfcConfig = HexWfcConfig {
     max_rooms: 0,
     retry_budget: 1,
     min_room_distance: 0,
+    shape: observed_hex::LatticeShape::Parallelogram,
 };
 
 /// From this level up, decks and walkways carry no railing — the design's "higher

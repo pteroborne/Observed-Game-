@@ -13,6 +13,20 @@ pub struct HexCoord {
     pub level: u8,
 }
 
+/// The plan-view outline of a lattice's floors.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum LatticeShape {
+    /// Every `(q, r)` in `0..cols x 0..rows`: a parallelogram in the world.
+    #[default]
+    Parallelogram,
+    /// The cells within `(cols.min(rows) - 1) / 2` steps of the middle cell: a
+    /// hexagon whose six corners are alike. Indexing stays the bounding
+    /// parallelogram's, so a cell's index never moves; the corners outside the
+    /// hexagon are simply not cells, and every neighbour lookup passes through
+    /// [`HexGridSize::contains`].
+    Hexagon,
+}
+
 /// Lattice dimensions plus the coordinate/index bookkeeping shared by every
 /// consumer (mirrors the `full_wfc` config API shape).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -20,9 +34,72 @@ pub struct HexGridSize {
     pub cols: u16,
     pub rows: u16,
     pub levels: u8,
+    pub shape: LatticeShape,
 }
 
 impl HexGridSize {
+    /// A parallelogram lattice.
+    #[must_use]
+    pub const fn new(cols: u16, rows: u16, levels: u8) -> Self {
+        Self {
+            cols,
+            rows,
+            levels,
+            shape: LatticeShape::Parallelogram,
+        }
+    }
+
+    /// A hexagonal lattice of `radius` steps from its middle cell to each corner.
+    #[must_use]
+    pub const fn hexagon(radius: u16, levels: u8) -> Self {
+        Self {
+            cols: 2 * radius + 1,
+            rows: 2 * radius + 1,
+            levels,
+            shape: LatticeShape::Hexagon,
+        }
+    }
+
+    /// A hexagon's middle cell on `level` and its radius; `None` for a parallelogram.
+    #[must_use]
+    pub const fn hexagon_centre(self, level: u8) -> Option<(HexCoord, u16)> {
+        match self.shape {
+            LatticeShape::Parallelogram => None,
+            LatticeShape::Hexagon => {
+                let radius = (if self.cols < self.rows {
+                    self.cols
+                } else {
+                    self.rows
+                })
+                .saturating_sub(1)
+                    / 2;
+                Some((
+                    HexCoord {
+                        q: radius,
+                        r: radius,
+                        level,
+                    },
+                    radius,
+                ))
+            }
+        }
+    }
+
+    /// Every cell of the lattice, in index order.
+    pub fn cells(self) -> impl Iterator<Item = HexCoord> {
+        (0..self.cell_count())
+            .map(move |index| self.coord(index))
+            .filter(move |&coord| self.contains(coord))
+    }
+
+    /// How many cells one floor holds.
+    #[must_use]
+    pub fn floor_cells(self) -> usize {
+        self.cells().filter(|coord| coord.level == 0).count()
+    }
+    /// The bounding parallelogram's cell count: the length of an array indexed by
+    /// [`HexGridSize::index`]. On a hexagon, its corners are not cells
+    /// ([`HexGridSize::cells`]).
     #[must_use]
     pub const fn cell_count(self) -> usize {
         self.cols as usize * self.rows as usize * self.levels as usize
@@ -30,7 +107,17 @@ impl HexGridSize {
 
     #[must_use]
     pub const fn contains(self, coord: HexCoord) -> bool {
-        coord.q < self.cols && coord.r < self.rows && coord.level < self.levels
+        if coord.q >= self.cols || coord.r >= self.rows || coord.level >= self.levels {
+            return false;
+        }
+        match self.hexagon_centre(coord.level) {
+            None => true,
+            Some((centre, radius)) => {
+                let dq = coord.q as i32 - centre.q as i32;
+                let dr = coord.r as i32 - centre.r as i32;
+                (dq.abs() + dr.abs() + (dq + dr).abs()) / 2 <= radius as i32
+            }
+        }
     }
 
     /// Row-major flatten: `level * cols * rows + r * cols + q`.
@@ -92,11 +179,7 @@ mod tests {
     use super::{HexCoord, HexGridSize, lateral_distance, travel_distance};
     use crate::faces::HexFace;
 
-    const GRID: HexGridSize = HexGridSize {
-        cols: 7,
-        rows: 5,
-        levels: 3,
-    };
+    const GRID: HexGridSize = HexGridSize::new(7, 5, 3);
 
     fn all_coords() -> impl Iterator<Item = HexCoord> {
         (0..GRID.cell_count()).map(|i| GRID.coord(i))
@@ -172,5 +255,48 @@ mod tests {
             level: 1,
         };
         assert_eq!(travel_distance(a, c), 3 + 2);
+    }
+
+    /// A hexagon of radius `r` holds `3r(r+1) + 1` cells a floor, its six corners are each
+    /// `r` from the middle, and a cell on its rim has a neighbour missing.
+    #[test]
+    fn a_hexagon_lattice_holds_the_cells_within_its_radius() {
+        for radius in [1u16, 4, 8, 12] {
+            let grid = HexGridSize::hexagon(radius, 2);
+            let r = usize::from(radius);
+            assert_eq!(grid.floor_cells(), 3 * r * (r + 1) + 1);
+            assert_eq!(grid.cells().count(), 2 * grid.floor_cells());
+            let (centre, got) = grid.hexagon_centre(1).expect("a hexagon");
+            assert_eq!(got, radius);
+            for cell in grid.cells() {
+                assert!(
+                    lateral_distance(
+                        cell,
+                        HexCoord {
+                            level: cell.level,
+                            ..centre
+                        }
+                    ) <= u32::from(radius)
+                );
+            }
+            // The parallelogram's corners are not cells.
+            assert!(!grid.contains(HexCoord {
+                q: 0,
+                r: 0,
+                level: 0
+            }));
+            assert!(grid.contains(HexCoord {
+                q: 0,
+                r: radius,
+                level: 0
+            }));
+            let east = HexCoord {
+                q: 2 * radius,
+                r: radius,
+                level: 0,
+            };
+            assert!(grid.neighbor(east, HexFace::East).is_none());
+            assert!(grid.neighbor(centre, HexFace::East).is_some());
+        }
     }
 }

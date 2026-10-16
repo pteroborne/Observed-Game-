@@ -100,17 +100,20 @@ pub(crate) fn prepare_launch(
     prepare_with_content(spec, &content, opening)
 }
 
-/// A match for `seed`, solved with the opening's pins when `opening` asks.
+/// A match for `seed`, solved with the opening's pins when `opening` asks, and refused
+/// when its opening would leave no way up.
 fn solve(
     seed: u64,
     spec: HexLaunchSpec,
     content: &Arc<HexMatchContent>,
     opening: bool,
 ) -> Result<HexWfcMatch, HexMatchError> {
-    let pins = opening
-        .then(|| observed_match::ascent::plan::opening_pins(spec.config.wfc))
-        .flatten();
-    HexWfcMatch::new_with_pins(seed, spec.config, Arc::clone(content), pins)
+    // An opening that would leave its stair no way up refuses the seed, so a launch that
+    // may move its seed moves on (`ascent::plan::solve_opening`).
+    if opening && observed_match::ascent::plan::opening_pins(spec.config.wfc).is_some() {
+        return observed_match::ascent::plan::solve_opening(seed, spec.config, Arc::clone(content));
+    }
+    HexWfcMatch::new_with_pins(seed, spec.config, Arc::clone(content), None)
 }
 
 pub(super) fn tile_dir() -> std::path::PathBuf {
@@ -245,6 +248,7 @@ mod tests {
                 max_rooms: 8,
                 retry_budget: 100,
                 min_room_distance: 2,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
         }
     }

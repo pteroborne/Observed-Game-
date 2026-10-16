@@ -288,11 +288,7 @@ mod tests {
     fn every_room_face_that_looks_out_is_cut_clear_across_the_corpus() {
         let rooms = &crate::hex_wfc::test_catalog().rooms;
         assert!(rooms.len() > 10, "{} rooms", rooms.len());
-        let grid = observed_hex::HexGridSize {
-            cols: 40,
-            rows: 40,
-            levels: 12,
-        };
+        let grid = observed_hex::HexGridSize::new(40, 40, 12);
         let anchor = HexCoord {
             q: 20,
             r: 20,

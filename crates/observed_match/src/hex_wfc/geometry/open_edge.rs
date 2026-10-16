@@ -627,6 +627,7 @@ mod tests {
                 max_rooms: 0,
                 retry_budget: 1,
                 min_room_distance: 1,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
             placements: BTreeMap::from([(at, placement)]),
             blueprints: Vec::new(),

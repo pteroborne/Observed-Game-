@@ -65,11 +65,7 @@ impl Board {
     #[must_use]
     pub fn hexagon(radius: u16) -> Self {
         let span = radius * 2 + 1;
-        let size = HexGridSize {
-            cols: span,
-            rows: span,
-            levels: 1,
-        };
+        let size = HexGridSize::new(span, span, 1);
         let centre = HexCoord {
             q: radius,
             r: radius,

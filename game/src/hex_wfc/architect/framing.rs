@@ -85,13 +85,10 @@ pub(super) fn frame(
             );
         }
         // The work and every cell within reach of it, none of them rock.
-        let near = (0..config.cols)
-            .flat_map(|q| (0..config.rows).map(move |r| (q, r)))
-            .map(|(q, r)| HexCoord {
-                q,
-                r,
-                level: desk.floor,
-            })
+        let near = config
+            .grid()
+            .cells()
+            .filter(|cell| cell.level == desk.floor)
             .filter(|&cell| {
                 !rules.outside_opening(cell)
                     && ground
@@ -102,23 +99,16 @@ pub(super) fn frame(
     });
     // Nothing known on this floor yet: the whole of it.
     let target = known.unwrap_or_else(|| {
-        let corners = [
-            (0, 0),
-            (config.cols - 1, 0),
-            (0, config.rows - 1),
-            (config.cols - 1, config.rows - 1),
-        ];
         pick::frame(
-            corners.map(|(q, r)| HexCoord {
-                q,
-                r,
-                level: desk.floor,
-            }),
+            config
+                .grid()
+                .cells()
+                .filter(|cell| cell.level == desk.floor),
             desk.floor,
             size,
             margins,
         )
-        .expect("a lattice has corners")
+        .expect("a lattice has cells")
     });
     let target = pick::adjusted(target, desk.pan, desk.zoom);
     let (framing, margins) = match (board.framing, board.margins) {

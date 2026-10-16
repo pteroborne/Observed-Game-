@@ -61,6 +61,7 @@ pub fn braided_maze(
         max_rooms: 0,
         retry_budget: 1,
         min_room_distance: 0,
+        shape: crate::hex_wfc::LatticeShape::Parallelogram,
     };
     // A depth-first tree sometimes winds its one true path through most of the lattice,
     // and pruning can, rarely, reach a corner. Either way another draw of the same
@@ -70,8 +71,8 @@ pub fn braided_maze(
         .find(|doors| fair(config, doors))
         .expect("some tree is fair");
     let grid = config.grid();
-    let placements = (0..grid.cell_count())
-        .map(|index| grid.coord(index))
+    let placements = grid
+        .cells()
         .map(|coord| {
             let placement = doors
                 .get(&coord)

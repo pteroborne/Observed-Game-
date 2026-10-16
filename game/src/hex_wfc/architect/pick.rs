@@ -214,11 +214,14 @@ pub(super) fn cell_at(config: HexWfcConfig, point: Vec2, level: u8) -> Option<He
     let (q, r) = axial(point);
     let inside = |value: f32, count: u16| value >= 0.0 && value < f32::from(count);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    (inside(q, config.cols) && inside(r, config.rows)).then_some(HexCoord {
-        q: q as u16,
-        r: r as u16,
-        level,
-    })
+    (inside(q, config.cols) && inside(r, config.rows))
+        .then_some(HexCoord {
+            q: q as u16,
+            r: r as u16,
+            level,
+        })
+        // A hexagon's floors leave the parallelogram's corners out.
+        .filter(|&cell| config.grid().contains(cell))
 }
 
 /// The cell whose hexagon contains a point, on `level`, whatever lattice it is on.

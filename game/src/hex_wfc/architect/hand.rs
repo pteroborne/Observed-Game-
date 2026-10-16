@@ -149,11 +149,7 @@ fn blend(from: Color, to: Color, share: f32) -> Color {
 
 /// Each lateral face's outward direction in plan, unit length, east first.
 fn plan_faces() -> [Vec2; 6] {
-    let grid = HexGridSize {
-        cols: 4,
-        rows: 4,
-        levels: 1,
-    };
+    let grid = HexGridSize::new(4, 4, 1);
     let centre = HexCoord {
         q: 2,
         r: 2,

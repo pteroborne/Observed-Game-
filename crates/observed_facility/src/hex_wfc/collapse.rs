@@ -9,7 +9,7 @@ use observed_hex::{HexCoord, HexFace, PortClass, PortSignature};
 
 use super::blueprint::StampedBlueprint;
 use super::constraints::{
-    all_coords, corridor_skeleton, forced_route_edges, stamp_blueprints_with_pins,
+    all_coords, corridor_skeleton, forced_route_edges, lattice_cells, stamp_blueprints_with_pins,
     stamped_signatures,
 };
 use super::profile::{HexCompositionProfile, PinIntent};
@@ -820,7 +820,7 @@ fn collapse_attempt_with_blueprints(
     // six sides and then opens its floor and ceiling. Carving with a mask would
     // leave the facility threaded with sealed lift shafts nothing can enter.
     let carved: BTreeSet<HexCoord> = if profile.route_corridors && profile.carve_unrouted {
-        all_coords(config)
+        lattice_cells(config)
             .filter(|coord| !exact_doors.contains_key(coord) && !signatures.contains_key(coord))
             .filter(|coord| !forced_up.contains_key(coord) && !forced_down.contains_key(coord))
             .collect()
@@ -1059,10 +1059,19 @@ pub(super) fn initial_domain_for(
     carved: bool,
 ) -> VariantSet {
     let grid = config.grid();
+    // A hexagon's corners are not cells: held void, sealed every way, and never handed out
+    // (`materialize`).
+    let outside = !grid.contains(coord);
     variants
         .iter()
         .enumerate()
         .filter(|(_, variant)| {
+            if outside {
+                return variant.space == HexSpace::Void
+                    && variant.doors == 0
+                    && variant.up == PortClass::Sealed
+                    && variant.down == PortClass::Sealed;
+            }
             if carved && variant.space.built() {
                 return false;
             }
@@ -1371,6 +1380,7 @@ fn materialize(
     domains
         .iter()
         .enumerate()
+        .filter(|&(index, _)| grid.contains(grid.coord(index)))
         .map(|(index, domain)| {
             let variant = variants[domain.single().expect("solved domain is a singleton")];
             let coord = grid.coord(index);

@@ -36,6 +36,7 @@ fn world(cells: &[(HexCoord, HexArchetype, u8)]) -> HexWfcWorld {
             max_rooms: 0,
             retry_budget: 1,
             min_room_distance: 1,
+            shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
         },
         placements,
         blueprints: Vec::new(),

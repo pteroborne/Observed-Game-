@@ -538,6 +538,7 @@ mod tests {
                 max_rooms: 7,
                 retry_budget: 100,
                 min_room_distance: 2,
+                shape: crate::hex_wfc::LatticeShape::Parallelogram,
             },
         )
         .expect("the lab's full-ascent facility solves");

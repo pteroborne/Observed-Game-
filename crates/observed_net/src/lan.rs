@@ -10,7 +10,7 @@ use observed_core::{
     cosmetics::CosmeticLook,
     lan::{LanRole, LanSeatId},
 };
-use observed_facility::hex_wfc::HexWfcConfig;
+use observed_facility::hex_wfc::{HexWfcConfig, LatticeShape};
 use observed_match::hex_wfc::{
     HEX_INPUT_VERSION, HexActionButtons, HexInputFrame, HexMatchConfig, HexPlayerCommand,
     HexPlumbAim,
@@ -64,7 +64,9 @@ use crate::protocol::WireIntent;
 /// (Ascent input 12).
 /// Version 28: every deck deals wide turns (Ascent input 13).
 /// Version 29: every deck deals fans, and hands on floor one are tiles (Ascent input 14).
-pub const LAN_PROTOCOL_VERSION: u16 = 29;
+/// Version 30: a launch carries its floors' outline, and the Ascent's floors are hexagons,
+/// its summit in the middle of the top floor (Ascent input 15).
+pub const LAN_PROTOCOL_VERSION: u16 = 30;
 pub const DEFAULT_LAN_PORT: u16 = 47_624;
 pub const MAX_DATAGRAM: usize = 1_200;
 pub const INPUT_LEAD_TICKS: u64 = 3;
@@ -1011,6 +1013,10 @@ fn encode_config(out: &mut Vec<u8>, config: HexMatchConfig) {
     put_u32(out, config.wfc.max_rooms as u32);
     put_u32(out, config.wfc.retry_budget);
     put_u32(out, config.wfc.min_room_distance);
+    out.push(match config.wfc.shape {
+        LatticeShape::Parallelogram => 0,
+        LatticeShape::Hexagon => 1,
+    });
 }
 
 fn decode_config(cursor: &mut Cursor<'_>) -> Result<HexMatchConfig, LanCodecError> {
@@ -1026,6 +1032,11 @@ fn decode_config(cursor: &mut Cursor<'_>) -> Result<HexMatchConfig, LanCodecErro
             max_rooms: cursor.u32()? as usize,
             retry_budget: cursor.u32()?,
             min_room_distance: cursor.u32()?,
+            shape: match cursor.u8()? {
+                0 => LatticeShape::Parallelogram,
+                1 => LatticeShape::Hexagon,
+                _ => return Err(LanCodecError::InvalidValue),
+            },
         },
     })
 }

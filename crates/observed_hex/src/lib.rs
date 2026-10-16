@@ -16,7 +16,7 @@ pub mod faces;
 pub mod metrics;
 pub mod ports;
 
-pub use coords::{HexCoord, HexGridSize, lateral_distance, travel_distance};
+pub use coords::{HexCoord, HexGridSize, LatticeShape, lateral_distance, travel_distance};
 pub use faces::HexFace;
 pub use metrics::{
     ACROSS_CORNERS, ACROSS_FLATS, CORNERS, FLOOR_SLAB_TOP, TILE_LEVEL_HEIGHT, face_edge,

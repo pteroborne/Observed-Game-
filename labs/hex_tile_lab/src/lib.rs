@@ -316,11 +316,7 @@ fn run_placements(
     register: &str,
     steps: &[(String, u16)],
 ) -> Vec<(TilePrototype, Vec3, Quat)> {
-    let grid = HexGridSize {
-        cols: 32,
-        rows: 32,
-        levels: 4,
-    };
+    let grid = HexGridSize::new(32, 32, 4);
     let mut coord = HexCoord {
         q: 12,
         r: 12,
@@ -3050,11 +3046,7 @@ mod tests {
             );
         }
         // A bound for the search only: the scenes' climbs reach q = 10.
-        let grid = HexGridSize {
-            cols: 12,
-            rows: 12,
-            levels: 4,
-        };
+        let grid = HexGridSize::new(12, 12, 4);
         for (&cell, signature) in &signatures {
             for face in HexFace::ALL {
                 if let Some(neighbor) = grid.neighbor(cell, face)

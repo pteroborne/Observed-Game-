@@ -8,10 +8,10 @@
 //!
 //! - **The table**: the floor's tabletop (`tabletops`) under the board, carried on past
 //!   its edge in its dark, and the sky past that.
-//! - **The board**: a plinth under every cell of the floor (the hexagon of an opening's
-//!   floor, the whole lattice elsewhere), in the floor's material, its top a board's face
-//!   for the floor's tiles and empty slots to sit on.
-//! - **The rim**: round an opening's hexagon, in the floor's trim: gold leaf, chrome,
+//! - **The board**: one hexagonal slab under a hexagon's floor (every floor of the
+//!   Ascent's, `ascent::plan::facility`), or a plinth under every cell of a parallelogram,
+//!   in the floor's material, its top a board's face for the floor's tiles and empty slots.
+//! - **The rim**: round the board's edge, in the floor's trim: gold leaf, chrome,
 //!   vermilion, hazard stripes, or light in the joint.
 //! - **The light**: Lumen casts no shadow.
 //!
@@ -56,11 +56,21 @@ fn outward(face: HexFace) -> Vec3 {
     Vec3::new((dq * 14 + dr * 7) as f32, 0.0, (dr * 12) as f32)
 }
 
+/// The hexagon `floor` is, its centre and radius: every floor of a hexagon lattice, or an
+/// opening's floor carved to one out of a parallelogram.
+fn hexagon(rules: &ArchitectLab, floor: u8) -> Option<(HexCoord, u16)> {
+    rules.world.config.grid().hexagon_centre(floor).or(rules
+        .opening_hexagon
+        .filter(|(centre, _)| centre.level == floor))
+}
+
 /// The cells of `floor` the board stands under: an opening's hexagon, or the lattice.
 fn cells(rules: &ArchitectLab, floor: u8) -> Vec<HexCoord> {
     let config = rules.world.config;
-    (0..config.cols)
-        .flat_map(|q| (0..config.rows).map(move |r| HexCoord { q, r, level: floor }))
+    config
+        .grid()
+        .cells()
+        .filter(|cell| cell.level == floor)
         .filter(|&cell| !rules.outside_opening(cell))
         .collect()
 }
@@ -73,19 +83,16 @@ pub(super) fn footprint(rules: &ArchitectLab, floor: u8) -> (Vec3, f32) {
     let middle = cells.iter().fold(Vec3::ZERO, |sum, &cell| {
         sum + Vec3::from_array(hex_origin(cell))
     }) / cells.len().max(1) as f32;
-    let reach = rules
-        .opening_hexagon
-        .filter(|(centre, _)| centre.level == floor)
-        .map_or_else(
-            || {
-                cells
-                    .iter()
-                    .map(|&cell| Vec3::from_array(hex_origin(cell)).distance(middle))
-                    .fold(0.0, f32::max)
-                    + CELL_RADIUS
-            },
-            |(_, radius)| f32::from(radius) * pick::CELL_SPACING + BORDER,
-        );
+    let reach = hexagon(rules, floor).map_or_else(
+        || {
+            cells
+                .iter()
+                .map(|&cell| Vec3::from_array(hex_origin(cell)).distance(middle))
+                .fold(0.0, f32::max)
+                + CELL_RADIUS
+        },
+        |(_, radius)| f32::from(radius) * pick::CELL_SPACING + BORDER,
+    );
     (middle, reach)
 }
 
@@ -144,9 +151,7 @@ pub(super) fn lay(
 
     // The table: the floor's tabletop under the board, its dark carried on past it.
     let (middle, reach) = footprint(rules, floor);
-    let hexagon = rules
-        .opening_hexagon
-        .filter(|(centre, _)| centre.level == floor);
+    let hexagon = hexagon(rules, floor);
     let under = BOARD_ORIGIN + Vec3::new(middle.x, deck - PLINTH_DEPTH - TABLE_DROP, middle.z);
     let top = materials.add(StandardMaterial {
         base_color_texture: Some(images.add(super::tabletops::image(&theme, reach))),
@@ -175,9 +180,9 @@ pub(super) fn lay(
         Transform::from_translation(under),
     );
 
-    // The board: on an opening's floor one hexagonal slab, its wooden frame standing out
-    // past the cells, as a game board's printed play area sits inside its border; on any
-    // other floor a slab under every cell, fused.
+    // The board: on a hexagon's floor one hexagonal slab, its frame standing out past the
+    // cells, as a game board's printed play area sits inside its border; on a
+    // parallelogram's a slab under every cell, fused.
     let wood = materials.add(StandardMaterial {
         base_color: theme.frame,
         metallic: theme.frame_metallic,

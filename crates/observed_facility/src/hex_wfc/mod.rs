@@ -51,7 +51,7 @@ pub use directed::{
 pub use neighborhood::{
     FaceDomain, NeighborCandidate, Neighborhood, NeighborhoodError, neighborhood,
 };
-pub use observed_hex::{HexCoord, HexFace, HexGridSize, PortClass, PortSignature};
+pub use observed_hex::{HexCoord, HexFace, HexGridSize, LatticeShape, PortClass, PortSignature};
 pub use pins::{PinDiagnostic, PinFailure, diagnose_pins, resolved_pins};
 pub use profile::{
     ArchetypeBias, COMPOSITION_PROFILE_VERSION, CompositionTendencies, DistrictBias,
@@ -551,6 +551,9 @@ pub struct HexWfcConfig {
     pub retry_budget: u32,
     /// Minimum lateral hex distance between any two rooms.
     pub min_room_distance: u32,
+    /// The floors' outline: the parallelogram `cols` by `rows`, or the hexagon inside
+    /// it ([`HexWfcConfig::hexagon`]).
+    pub shape: LatticeShape,
 }
 
 /// What one candidate layout produced in a multi-candidate search.
@@ -635,6 +638,7 @@ impl Default for HexWfcConfig {
             max_rooms: 8,
             retry_budget: 100,
             min_room_distance: 2,
+            shape: LatticeShape::Parallelogram,
         }
     }
 }
@@ -697,6 +701,21 @@ impl HexWfcConfig {
             max_rooms: 10,
             retry_budget: 100,
             min_room_distance: 2,
+            shape: LatticeShape::Parallelogram,
+        }
+    }
+
+    /// [`HexWfcConfig::arc_default`]'s floors as hexagons of `radius`, every corner alike:
+    /// the Architect Ascent's facility, whose floors are boards (2026-10-15, Will: "use a
+    /// hexagon shape for all the floors"). The way in is on floor one's west corner, the
+    /// summit at the middle of the top floor.
+    #[must_use]
+    pub const fn hexagon(radius: u16) -> Self {
+        Self {
+            cols: 2 * radius + 1,
+            rows: 2 * radius + 1,
+            shape: LatticeShape::Hexagon,
+            ..Self::arc_default()
         }
     }
 
@@ -706,24 +725,34 @@ impl HexWfcConfig {
             cols: self.cols,
             rows: self.rows,
             levels: self.levels,
+            shape: self.shape,
         }
     }
 
     #[must_use]
     pub const fn spawn(&self) -> HexCoord {
-        HexCoord {
-            q: 0,
-            r: 0,
-            level: 0,
+        match self.grid().hexagon_centre(0) {
+            // The west corner.
+            Some((centre, _)) => HexCoord { q: 0, ..centre },
+            None => HexCoord {
+                q: 0,
+                r: 0,
+                level: 0,
+            },
         }
     }
 
     #[must_use]
     pub const fn exit(&self) -> HexCoord {
-        HexCoord {
-            q: self.cols - 1,
-            r: self.rows - 1,
-            level: self.levels.saturating_sub(1),
+        let top = self.levels.saturating_sub(1);
+        match self.grid().hexagon_centre(top) {
+            // The middle of the top floor.
+            Some((centre, _)) => centre,
+            None => HexCoord {
+                q: self.cols - 1,
+                r: self.rows - 1,
+                level: top,
+            },
         }
     }
 }
@@ -1095,12 +1124,10 @@ impl HexWfcWorld {
         let mut open: BTreeSet<HexCoord> = BTreeSet::new();
         let mut queue: VecDeque<HexCoord> = VecDeque::new();
         for &at in self.placements.keys() {
-            let on_the_edge = at.q == 0
-                || at.r == 0
-                || at.level == 0
-                || u32::from(at.q) + 1 == u32::from(self.config.cols)
-                || u32::from(at.r) + 1 == u32::from(self.config.rows)
-                || u32::from(at.level) + 1 == u32::from(self.config.levels);
+            // Whatever the floors' outline: a cell missing a neighbour is on the edge.
+            let on_the_edge = HexFace::ALL
+                .into_iter()
+                .any(|face| grid.neighbor(at, face).is_none());
             if on_the_edge && unbuilt(&self.placements, at) && open.insert(at) {
                 queue.push_back(at);
             }

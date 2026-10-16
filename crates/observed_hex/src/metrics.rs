@@ -125,11 +125,7 @@ mod tests {
         // Tiling identity, in pure integer arithmetic: my face-i edge,
         // translated by my origin, is the neighbor's opposite-face edge
         // translated by the neighbor's origin (as a point set).
-        let grid = HexGridSize {
-            cols: 4,
-            rows: 4,
-            levels: 1,
-        };
+        let grid = HexGridSize::new(4, 4, 1);
         let center = HexCoord {
             q: 1,
             r: 1,
@@ -184,11 +180,7 @@ mod tests {
 
     #[test]
     fn origins_are_injective_over_a_full_grid() {
-        let grid = HexGridSize {
-            cols: 9,
-            rows: 7,
-            levels: 4,
-        };
+        let grid = HexGridSize::new(9, 7, 4);
         let mut seen = std::collections::BTreeSet::new();
         for index in 0..grid.cell_count() {
             let coord = grid.coord(index);

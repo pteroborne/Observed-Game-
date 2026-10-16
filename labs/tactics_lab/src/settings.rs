@@ -58,6 +58,7 @@ impl BoardSize {
                 max_rooms: 7,
                 retry_budget: 100,
                 min_room_distance: 2,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
             BoardSize::Standard => HexWfcConfig {
                 cols: 16,
@@ -67,6 +68,7 @@ impl BoardSize {
                 max_rooms: 9,
                 retry_budget: 100,
                 min_room_distance: 2,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
             BoardSize::Sprawling => HexWfcConfig {
                 cols: 22,
@@ -76,6 +78,7 @@ impl BoardSize {
                 max_rooms: 10,
                 retry_budget: 100,
                 min_room_distance: 2,
+                shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
             },
             BoardSize::Facility => HexWfcConfig {
                 levels,

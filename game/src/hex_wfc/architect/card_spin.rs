@@ -18,11 +18,7 @@ pub(super) struct ModelBase {
 /// face round, as `TileShape::doors` turns them), in radians.
 #[must_use]
 pub(super) fn sixth_turn() -> f32 {
-    let grid = observed_hex::HexGridSize {
-        cols: 4,
-        rows: 4,
-        levels: 1,
-    };
+    let grid = observed_hex::HexGridSize::new(4, 4, 1);
     let centre = observed_hex::HexCoord {
         q: 2,
         r: 2,

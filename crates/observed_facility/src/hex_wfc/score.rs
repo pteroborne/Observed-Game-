@@ -277,6 +277,7 @@ mod tests {
             max_rooms: 4,
             retry_budget: 100,
             min_room_distance: 2,
+            shape: crate::hex_wfc::LatticeShape::Parallelogram,
         }
     }
 

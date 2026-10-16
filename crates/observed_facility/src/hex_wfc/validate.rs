@@ -6,7 +6,7 @@ use observed_hex::{HexFace, PortClass, lateral_distance};
 
 use super::HexRoomQuotas;
 use super::blueprint::StampedBlueprint;
-use super::constraints::all_coords;
+use super::constraints::lattice_cells;
 use super::topology::route_between;
 use super::variants::{climb_bond, spans_join};
 use super::{ClimbPart, HexArchetype, HexCoord, HexPlacement, HexSpace, HexWfcConfig};
@@ -303,7 +303,7 @@ fn all_edges_match(
             })
         })
         .collect::<BTreeSet<_>>();
-    for coord in all_coords(config) {
+    for coord in lattice_cells(config) {
         let placement = &placements[&coord];
         // A hall cell carries two to four doors: fewer is a dead end, more is
         // not a corridor. Vertical circulation is exempt because its doors are
@@ -457,6 +457,7 @@ mod tests {
             max_rooms: 0,
             retry_budget: 1,
             min_room_distance: 0,
+            shape: crate::hex_wfc::LatticeShape::Parallelogram,
         };
         let preferred = [(1, 1), (1, 0), (2, 0), (2, 1), (1, 2), (0, 2), (2, 2)];
         let expanse = preferred
@@ -465,7 +466,7 @@ mod tests {
             .map(|(q, r)| HexCoord { q, r, level: 0 })
             .collect::<BTreeSet<_>>();
         let grid = config.grid();
-        let placements = all_coords(config)
+        let placements = super::super::constraints::all_coords(config)
             .map(|coord| {
                 let doors = HexFace::LATERAL
                     .into_iter()

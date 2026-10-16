@@ -160,6 +160,7 @@ pub fn config() -> HexWfcConfig {
         max_rooms: 3,
         retry_budget: 200,
         min_room_distance: 1,
+        shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
     }
 }
 

@@ -335,6 +335,9 @@ pub enum HexMatchError {
     BlockedSpawn(PlayerId),
     Facility(HexWfcError),
     Geometry(HexGeometryError),
+    /// An Ascent's opening would clear floor one and leave its stair no way to the summit
+    /// (`ascent::plan::solve_opening`).
+    OpeningCutOff,
 }
 
 impl From<HexWfcError> for HexMatchError {

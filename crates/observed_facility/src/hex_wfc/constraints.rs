@@ -14,10 +14,17 @@ use super::blueprint::{self, StampedBlueprint};
 use super::relayout::{DistrictSite, district_of};
 use super::{ClimbTurn, HexRoomQuotas, HexWfcConfig, lateral_bit};
 
-/// Every coordinate of the grid in index order.
+/// Every coordinate of the grid's bounding parallelogram in index order: what the solver's
+/// dense arrays are indexed by. On a hexagon its corners are not cells ([`lattice_cells`]);
+/// the solver holds them void and never hands them out.
 pub(super) fn all_coords(config: HexWfcConfig) -> impl Iterator<Item = HexCoord> {
     let grid = config.grid();
     (0..grid.cell_count()).map(move |index| grid.coord(index))
+}
+
+/// Every cell of the lattice, in index order: [`all_coords`] less a hexagon's corners.
+pub(super) fn lattice_cells(config: HexWfcConfig) -> impl Iterator<Item = HexCoord> {
+    config.grid().cells()
 }
 
 /// Absolute footprint cells for a blueprint anchored at `anchor`, or `None`
@@ -221,7 +228,7 @@ pub(super) fn stamp_blueprints_with_pins(
     // leaving it out. The blueprint stays because `full_wfc` still names it.
 
     let salt = rng.next_u64();
-    let mut coords: Vec<HexCoord> = all_coords(config).collect();
+    let mut coords: Vec<HexCoord> = lattice_cells(config).collect();
     coords.sort_by_key(|&coord| SplitMix::new(coord_key(coord) ^ salt).next_u64());
 
     let mut stamped: Vec<StampedBlueprint> = locked.to_vec();

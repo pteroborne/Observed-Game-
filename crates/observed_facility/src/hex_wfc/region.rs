@@ -135,6 +135,9 @@ pub fn region_plan(seed: u64, config: HexWfcConfig) -> RegionPlan {
         for r in 0..config.rows {
             for q in 0..config.cols {
                 let coord = HexCoord { q, r, level };
+                if !grid.contains(coord) {
+                    continue;
+                }
                 let Some(register) = district_of(coord, &sites) else {
                     continue;
                 };

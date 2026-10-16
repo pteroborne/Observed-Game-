@@ -211,8 +211,8 @@ fn an_openings_first_hand_is_all_tiles() {
     }
 }
 
-/// A production facility of two teams of two, solved with the opening's pins and opened
-/// as the lab's hexagon (`plan::hexagon`).
+/// The Ascent's facility (`plan::facility`, every floor a hexagon) for two teams of two,
+/// solved with the opening's pins and opened as the lab's hexagon (`plan::hexagon`).
 fn opened_hexagon(seed: u64) -> AscentMatch {
     opened_hexagon_of(seed, 2)
 }
@@ -226,10 +226,17 @@ fn opened_hexagon_of(seed: u64, teams: u8) -> AscentMatch {
         teams,
         members_per_team: 2,
         guardian: true,
-        wfc: HexWfcConfig::arc_default(),
+        wfc: super::facility(),
     };
-    let pins = super::opening_pins(config.wfc);
-    let physical = HexWfcMatch::new_with_pins(seed, config, content, pins).expect("solves");
+    // The seed asked for or the next that opens with a way up, as a launch takes it
+    // (`plan::solve_opening`; seed 4 is the first that does not).
+    let (seed, physical) = (seed..seed + 8)
+        .find_map(|seed| {
+            super::solve_opening(seed, config, content.clone())
+                .ok()
+                .map(|physical| (seed, physical))
+        })
+        .expect("a nearby seed opens");
     let seats = architect_seats(&physical, None);
     AscentMatch::with_opening(physical, seed, seats).expect("an opening")
 }
@@ -297,36 +304,52 @@ fn a_hexagon_opening_faces_both_teams_with_the_same_floor() {
     }));
 }
 
-/// Outside the hexagon is rock: no card builds there.
+/// Outside the hexagon there is no floor to build on. On a parallelogram lattice whose
+/// floor one is carved to a hexagon, its corners are rock, refused as outside the floor;
+/// on the Ascent's facility, every floor a hexagon, they are not cells at all.
 #[test]
 fn nothing_is_built_outside_the_hexagon() {
-    let mut game = opened_hexagon(1);
-    let card = game
-        .ascent_mut()
-        .stage_card(
-            crate::ascent::facility::architect_seat(observed_core::TeamId(0)),
-            CardKind::Tile(crate::ascent::sim::TileShape::Corridor),
-        )
-        .expect("a corridor in the deck");
-    let outside = HexCoord {
-        q: 0,
-        r: 0,
-        level: 0,
-    };
-    let refusal = game.session().architect_refusal_when_ready(
-        crate::ascent::facility::architect_seat(observed_core::TeamId(0)),
-        ArchitectCommand::Play {
-            card,
-            target: outside,
-            rotation: 0,
-        },
-    );
-    assert_eq!(
-        refusal,
-        Some(crate::ascent::session::Refusal::Architect(
-            crate::ascent::sim::CommandRefusal::OutsideFloor
-        ))
-    );
+    let content = std::sync::Arc::new(crate::hex_wfc::HexMatchContent::from_runtime_catalog(
+        crate::hex_wfc::test_catalog().clone(),
+    ));
+    let carved = HexMatchConfig::default();
+    let physical = HexWfcMatch::new_with_pins(1, carved, content, super::opening_pins(carved.wfc))
+        .expect("the compact lattice solves");
+    let seats = architect_seats(&physical, None);
+    let carved = AscentMatch::with_opening(physical, 1, seats).expect("an opening");
+    for (mut game, refused) in [
+        (carved, crate::ascent::sim::CommandRefusal::OutsideFloor),
+        (
+            opened_hexagon(1),
+            crate::ascent::sim::CommandRefusal::UnknownTarget,
+        ),
+    ] {
+        let seat = crate::ascent::facility::architect_seat(observed_core::TeamId(0));
+        let card = game
+            .ascent_mut()
+            .stage_card(
+                seat,
+                CardKind::Tile(crate::ascent::sim::TileShape::Corridor),
+            )
+            .expect("a corridor in the deck");
+        let corner = HexCoord {
+            q: 0,
+            r: 0,
+            level: 0,
+        };
+        let refusal = game.session().architect_refusal_when_ready(
+            seat,
+            ArchitectCommand::Play {
+                card,
+                target: corner,
+                rotation: 0,
+            },
+        );
+        assert_eq!(
+            refusal,
+            Some(crate::ascent::session::Refusal::Architect(refused))
+        );
+    }
 }
 
 /// The bots lay both routes across the hexagon and both teams climb.
@@ -791,4 +814,77 @@ fn the_ring_goes_round_rooms_the_opening_keeps() {
         let contradictions: Vec<HexCoord> = game.rules().contradictions.iter().copied().collect();
         assert!(contradictions.is_empty(), "seed {seed}: {contradictions:?}");
     }
+}
+
+/// What a hexagon facility costs to solve at each radius worth playing, with the opening's
+/// pins, on sixteen seeds: how long, and whether the stair at the centre still leads to the
+/// summit at the middle of the top floor. The measurement behind `plan::FLOOR_RADIUS`.
+#[test]
+#[ignore = "a few seconds to a minute of solves; prints the cost per radius, asserts nothing. cargo dev-test-all"]
+fn hexagon_floors_solve_at_each_radius() {
+    let content = std::sync::Arc::new(crate::hex_wfc::HexMatchContent::from_runtime_catalog(
+        crate::hex_wfc::test_catalog().clone(),
+    ));
+    const SEEDS: u64 = 16;
+    for radius in [8, 10, 12] {
+        let wfc = HexWfcConfig::hexagon(radius);
+        let config = HexMatchConfig {
+            wfc,
+            ..HexMatchConfig::default()
+        };
+        let (mut solved, mut summit, mut opened) = (0, 0, 0);
+        let mut times = Vec::new();
+        for seed in 1..=SEEDS {
+            let started = std::time::Instant::now();
+            let physical =
+                HexWfcMatch::new_with_pins(seed, config, content.clone(), super::opening_pins(wfc));
+            times.push(started.elapsed());
+            let physical = match physical {
+                Ok(physical) => physical,
+                Err(error) => {
+                    println!("radius {radius} seed {seed}: unsolved, {error:?}");
+                    continue;
+                }
+            };
+            solved += 1;
+            let (centre, _) = super::opening_hexagon(wfc).expect("a hexagon");
+            let stair = super::centre_stair(wfc, centre).expect("a stair")[0].coord;
+            if physical.facility.route_between(stair, wfc.exit()).is_some() {
+                summit += 1;
+            }
+            if super::opening_leads_up(&physical) {
+                opened += 1;
+            }
+        }
+        times.sort();
+        println!(
+            "radius {radius}: {} cells a floor, solved {solved}/{SEEDS}, stair reaches summit \
+             {summit}/{SEEDS}, and once floor one is opened {opened}/{SEEDS}, median {:?}, \
+             slowest {:?}",
+            wfc.grid().floor_cells(),
+            times[times.len() / 2],
+            times[times.len() - 1],
+        );
+    }
+}
+
+/// A facility whose opening would clear floor one's only way up is refused at the solve,
+/// so a launch moves on to the next seed: seed 4 of the hexagon facility routed its climb
+/// to the summit through floor one, and both teams stood at a stair that led nowhere
+/// (2026-10-15). The next seed opens with a way up.
+#[test]
+fn an_opening_that_would_cut_off_the_summit_is_refused() {
+    let content = std::sync::Arc::new(crate::hex_wfc::HexMatchContent::from_runtime_catalog(
+        crate::hex_wfc::test_catalog().clone(),
+    ));
+    let config = HexMatchConfig {
+        wfc: super::facility(),
+        ..HexMatchConfig::default()
+    };
+    assert!(matches!(
+        super::solve_opening(4, config, content.clone()),
+        Err(crate::hex_wfc::HexMatchError::OpeningCutOff)
+    ));
+    let physical = super::solve_opening(5, config, content).expect("seed 5 opens");
+    assert!(super::opening_leads_up(&physical));
 }

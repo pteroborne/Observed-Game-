@@ -67,6 +67,7 @@ fn two_cell_world() -> HexWfcWorld {
             max_rooms: 0,
             retry_budget: 1,
             min_room_distance: 1,
+            shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
         },
         placements,
         blueprints: Vec::new(),
@@ -211,6 +212,7 @@ fn showcase_config(levels: u8) -> HexWfcConfig {
         max_rooms: 8,
         retry_budget: 100,
         min_room_distance: 2,
+        shape: observed_facility::hex_wfc::LatticeShape::Parallelogram,
     }
 }
 

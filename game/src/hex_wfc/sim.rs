@@ -155,7 +155,10 @@ pub(crate) fn runtime_config_for(play_setup: &crate::play_setup::PlaySetupDraft)
         // fixture for the required hands-on traversal/complete-match gate.
         config.wfc.levels = 5;
     } else if !is_test_binary() && !relayout_capture && playtest.as_deref() != Some("relayout") {
-        config.wfc = HexWfcConfig::arc_default();
+        // An Ascent's floors are boards: hexagons, every corner alike.
+        let ascent = play_setup.rules == crate::play_setup::PlayRules::Ascent;
+        config.wfc = (ascent.then(observed_match::ascent::plan::facility))
+            .unwrap_or_else(HexWfcConfig::arc_default);
     }
     apply_facility_override(&mut config);
     config

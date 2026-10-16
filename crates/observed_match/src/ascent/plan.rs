@@ -23,7 +23,7 @@ use observed_facility::hex_wfc::{
 };
 use observed_hex::{HexCoord, HexFace, PortClass};
 
-use crate::hex_wfc::HexWfcMatch;
+use crate::hex_wfc::{HexMatchConfig, HexMatchContent, HexMatchError, HexWfcMatch};
 
 mod fairest;
 mod hexagon;
@@ -84,6 +84,18 @@ pub enum OpeningError {
     Clearing,
     /// A team's bodies would not fit at its start.
     Blocked(TeamId),
+}
+
+/// How many cells it is from the middle of each of an Ascent's floors to its corners. Every
+/// floor is a hexagon (2026-10-15, Will: "use a hexagon shape for all the floors ... could
+/// be radius 8"), floor one's board as the lab plays it.
+pub const FLOOR_RADIUS: u16 = 8;
+
+/// The Ascent's facility: the production lattice, every floor a hexagon of
+/// [`FLOOR_RADIUS`], the summit in the middle of the top floor.
+#[must_use]
+pub const fn facility() -> HexWfcConfig {
+    HexWfcConfig::hexagon(FLOOR_RADIUS)
 }
 
 /// Floor one's hexagon on `config`'s lattice: its centre and radius. The largest that
@@ -170,6 +182,37 @@ pub fn prepare(physical: &mut HexWfcMatch) -> Result<OpeningFloor, OpeningError>
         hexagon::prepare(physical)
     } else {
         fairest::prepare(physical)
+    }
+}
+
+/// Whether an opening of `physical` leaves its stair a way to the summit: floor one laid
+/// out as the opening lays it, on a copy, then the climb from the stair. The solve
+/// guarantees a way from its spawn to its summit, and floor one can carry that way; an
+/// opening clears floor one, and on the hexagon facility one seed in a few loses it.
+#[must_use]
+pub fn opening_leads_up(physical: &HexWfcMatch) -> bool {
+    let mut trial = physical.clone();
+    prepare(&mut trial).is_ok_and(|floor| {
+        trial
+            .facility
+            .route_between(floor.stair, trial.facility.config.exit())
+            .is_some()
+    })
+}
+
+/// An Ascent's facility for `seed`: solved with the opening's pins, and refused
+/// ([`HexMatchError::OpeningCutOff`]) when its opening would leave no way up
+/// ([`opening_leads_up`]), so a launch that may move its seed moves on to the next.
+pub fn solve_opening(
+    seed: u64,
+    config: HexMatchConfig,
+    content: std::sync::Arc<HexMatchContent>,
+) -> Result<HexWfcMatch, HexMatchError> {
+    let physical = HexWfcMatch::new_with_pins(seed, config, content, opening_pins(config.wfc))?;
+    if opening_leads_up(&physical) {
+        Ok(physical)
+    } else {
+        Err(HexMatchError::OpeningCutOff)
     }
 }
 

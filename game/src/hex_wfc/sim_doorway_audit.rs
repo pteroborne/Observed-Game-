@@ -26,11 +26,7 @@ pub(super) const PLAYABLE: [&str; 5] = [
 /// The outward direction (x, z) and edge distance of each lateral face, in tile-local
 /// metres, east first.
 fn faces() -> [((f32, f32), f32); 6] {
-    let grid = HexGridSize {
-        cols: 10,
-        rows: 10,
-        levels: 1,
-    };
+    let grid = HexGridSize::new(10, 10, 1);
     let centre = HexCoord {
         q: 5,
         r: 5,

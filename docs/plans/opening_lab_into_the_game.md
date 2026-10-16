@@ -100,11 +100,9 @@ choice matter), 10, 11. Each step lands with its tests and the full gate.
   floor" mode.
 - **Build one floor ahead** (Experiment B of the pacing work): the Architects lay floor
   N+1 while their Observers play floor N.
-- **A hexagon lattice in the solver.** A shaped `HexGridSize::contains`, which every
-  neighbour lookup already passes through; spawn and exit; the 7 edge tests (open air among
-  them); the desk's framing; the shape in the LAN launch; every pinned digest re-pinned; the
-  production gates. Radius 12 (469 cells a floor) keeps the solver above the size where it
-  stops solving.
+- **A hexagon lattice in the solver.** Done 2026-10-15, at radius 8: see "Every floor a
+  hexagon" below. The fear that a floor under about 400 cells stops solving did not hold
+  with the opening's pins: radius 8 (217 cells) solves every seed measured.
 
 ## Decisions (Will, 2026-10-12)
 
@@ -551,3 +549,53 @@ tours every floor ([Zen](../evidence/floors_2026_10_15/zen.png),
 [Sky](../evidence/floors_2026_10_15/sky.png),
 [the cards, floor by floor](../evidence/floors_2026_10_15/cards-by-floor.png)). Stills
 only; weather, the buzz and the plan's breath were not watched in motion.
+
+## Every floor a hexagon (2026-10-15)
+
+Will: "use a hexagon shape for all the floors, not just floor 1", a true hexagon lattice
+rather than rock carved round one, the summit in the middle of the top floor, and "could be
+radius 8".
+
+- **The lattice** (`observed_hex::LatticeShape`): a `HexGridSize` is a parallelogram or a
+  hexagon. A hexagon keeps its bounding parallelogram's indexing, so a cell's index never
+  moves; its corners are simply not cells (`contains`), and every neighbour lookup already
+  passed through `contains`. `HexGridSize::cells` walks the cells.
+- **The solver**: its dense arrays still span the parallelogram; the corners are held void,
+  sealed every way, and never handed out (`collapse::materialize`). Room anchors, the carve
+  and validation walk only cells (`constraints::lattice_cells`). A cell missing any
+  neighbour is on the open-air edge, whatever the outline.
+- **The facility** (`HexWfcConfig::hexagon`, `ascent::plan::facility`): the production
+  lattice's eight floors as hexagons of radius `ascent::plan::FLOOR_RADIUS` = 8. The way in
+  is floor one's west corner; the summit is the middle of the top floor. Only an Ascent
+  launch takes it; every other mode keeps the parallelogram, unchanged seed for seed. The
+  launch carries the shape (LAN 30, Ascent input 15).
+- **Solve cost**, 16 seeds with the opening's pins (`hexagon_floors_solve_at_each_radius`):
+
+  | Radius | Cells a floor | Solved | Median | Slowest |
+  |---|---|---|---|---|
+  | 8 | 217 | 16/16 | 0.59 s | 1.8 s |
+  | 10 | 331 | 16/16 | 0.93 s | 1.4 s |
+  | 12 | 469 | 16/16 | 1.43 s | 3.4 s |
+
+  The solve runs off the main thread; a LAN client waits ten seconds of server silence.
+- **A way up, checked** (`ascent::plan::solve_opening`): the solve guarantees a way from
+  its spawn to its summit, and that way can cross floor one, which the opening clears. Seed
+  4 lost it: both teams finished their routes to a stair that led nowhere. An Ascent's
+  facility is now refused when its opening would leave the stair no way to the summit, and a
+  launch that may move its seed takes the next (15 of 16 seeds open at radius 8).
+- **Floor one's hands** stay tiles when a station deals its card, and take tiles from the
+  discards when none is left to draw; both showed up on the new layout.
+- **The desk**: every hexagon floor is one hexagonal board with its rim; picking, framing
+  and the whole-floor view take the lattice's cells, and the climb stack's plates are
+  hexagons.
+- **Balance** (`opening_balance_on_production_seeds`, six seeds): both teams climb on every
+  seed, the first at 64 to 132 s and the second at 73 to 146 s (the parallelogram: 55 to
+  98 s and 98 to 135 s); mirrored teams finish up to 82 s apart. No Rogue tiles, no lairs
+  opened.
+
+Evidence: [floor one](../evidence/hexagon_floors_2026_10_15/floor1-backrooms.png),
+[Zen](../evidence/hexagon_floors_2026_10_15/floor4-zen.png), and
+[the Sky, its summit in the middle](../evidence/hexagon_floors_2026_10_15/floor8-sky-summit.png).
+
+Not done: the physics arena and the sky still size themselves from the bounding
+parallelogram, which is larger than the hexagon and harmless.
